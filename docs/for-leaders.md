@@ -2,7 +2,13 @@
 
 A shared LLM gateway is one service that sits between your apps and the companies that provide AI models. It can hold the keys, apply the rules and track the spending in one place. It also becomes something many apps depend on.
 
-This guide helps you decide whether you need one, and what to ask for if you go ahead. It is general guidance, not a business case. The numbers have to come from your own organization.
+This guide helps you decide whether you need one, what is at stake, and what to ask for if you go ahead. It is general guidance, not a business case or legal advice. The numbers have to come from your own organization.
+
+**Short on time?** Read these three parts:
+
+1. [Do you need one?](#do-you-need-one)
+2. [What to do if you cannot get answers](#if-you-cannot-get-answers)
+3. [The six stages at a glance](#how-to-move-without-betting-everything)
 
 ## Do you need one?
 
@@ -28,33 +34,169 @@ If most of your answers fall on the right, start with a shared standard for keys
 
 ## Questions to answer before approving it
 
-1. **Problem:** what goes wrong today, and how often?
-2. **Owner:** which team runs the gateway, and who is on call?
-3. **Outage:** what does each important app do when the gateway is down?
-4. **Data:** which kinds of data may go to which providers?
-5. **Spending:** when a team reaches its limit, do its requests stop, wait or continue with an alert?
-6. **Exceptions:** who can approve an app that does not use the gateway, and when does that approval end?
-7. **Cost:** what will the gateway cost to run, including people's time?
-8. **Buy or run:** would a paid service cost less than running open source software yourselves?
+Each question below has a cost if it goes unanswered. You do not need to know the technology to ask them. You need a clear answer, from a named person.
 
-If nobody can own the gateway or answer the outage question, do not approve it yet.
+### 1. What problem are we solving?
+
+**What it means:** describe what goes wrong today, how often, and who it affects. "Everyone is building a gateway" is not a problem. "We cannot tell which team caused last month's AI bill" is.
+
+**What is at stake:** without a clear problem, you cannot tell whether the gateway worked. You could fund a permanent service that nobody can justify or easily remove.
+
+- **Good answer:** one or two specific problems, with a measure for each that you can check again in six months.
+- **Warning sign:** a list of features instead of a problem.
+
+### 2. Who owns it, and who is on call?
+
+**What it means:** one team is responsible for keeping the gateway running, updating it and answering other teams. This is ongoing work, not a project that ends.
+
+**What is at stake:** once several apps depend on the gateway, a problem nobody owns becomes a problem for all of them. Urgent fixes wait while people work out whose job it is.
+
+- **Good answer:** a named team, with time set aside and cover for the hours your apps need.
+- **Warning sign:** "The project team will look after it for now."
+
+### 3. What happens when the gateway is down?
+
+**What it means:** today, a fault in one app's connection usually affects that app. With a shared gateway, one fault can affect every app at once.
+
+**What is at stake:** customers may lose several services at the same moment. An app that handles this well might show a simple message or use a slower manual process. An app with no plan just fails.
+
+- **Good answer:** a written plan for each important app, which has been practiced.
+- **Warning sign:** "The gateway is very reliable." Every service fails at some point.
+
+### 4. Which data may go to which provider?
+
+**What it means:** every request to an AI model sends information to whoever runs that model. Decide which kinds of information each provider may receive, and in which countries.
+
+**What is at stake:** customer, employee or confidential information could reach a company you have no agreement with. You cannot call it back. Depending on the data, you may have to tell customers or regulators.
+
+The risk is easy to miss, because it can happen during an outage. If the approved provider is down, a badly configured gateway may quietly send the request to another one, and the app will appear to work normally.
+
+- **Good answer:** a short list of data types and approved providers, agreed with security and legal, that also applies to backups.
+- **Warning sign:** "The gateway removes personal data, so it does not matter." Automatic masking misses things. In our lab, it caught ordinary email addresses and phone numbers, but missed every one we wrote in an unusual way.
+
+### 5. What happens when a team reaches its spending limit?
+
+**What it means:** a limit can stop requests, make them wait, or let them continue and send an alert. Each choice suits different apps.
+
+**What is at stake:** too loose, and a fault or a busy week can produce a bill nobody expected. Too strict, and you could switch off a customer service in the middle of the day to save a small amount.
+
+- **Good answer:** a choice for each app, made by someone who understands what stopping it would cost.
+- **Warning sign:** one rule for every app, or a limit nobody has tested. A limit that is written down but not working looks the same as one that works, until the bill arrives.
+
+### 6. Who can approve an exception, and when does it end?
+
+**What it means:** some apps will have a good reason not to use the gateway, or to break one of its rules. Decide who may say yes, and for how long.
+
+**What is at stake:** without an end date, exceptions become permanent. You then pay for a gateway while the riskiest apps go around it, and your reports suggest more control than you have.
+
+- **Good answer:** a named approver, a written reason, an end date and a list you can see.
+- **Warning sign:** nobody can say how many exceptions exist.
+
+### 7. How is the gateway itself protected?
+
+**What it means:** the gateway holds the keys to every AI provider you use, and your apps' requests pass through it. That makes it valuable to an attacker.
+
+**What is at stake:** one break-in could expose many teams at once. This is not only a theory. In March 2026, [two releases of LiteLLM](https://docs.litellm.ai/blog/security-update-march-2026), a widely used open source gateway, were altered to steal passwords and keys.
+
+- **Good answer:** limited access, controlled updates, and a practiced way to replace every key quickly.
+- **Warning sign:** updates install themselves, or nobody knows how long replacing the keys would take.
+
+### 8. What will it cost, and should we buy it instead?
+
+**What it means:** open source software may be free to download, but it is not free to run. Count people's time, hosting, security reviews and support, then compare that with a paid service.
+
+**What is at stake:** the software is often the smaller cost. If you leave out people's time, you may approve something that looks cheap and then takes skilled engineers away from other work for years.
+
+- **Good answer:** a yearly cost for both choices, including people, compared with the problem in question 1.
+- **Warning sign:** "It is open source, so it is free."
+
+### If you cannot get answers
+
+**Do not approve the move yet if questions 2, 3 or 4 have no answer.** Those are the ones most likely to hurt customers or expose data. The others can be settled during a small trial, as long as someone owns each one.
 
 ## How to move without betting everything
 
 Start with one app that matters enough to teach you something, but would not cause serious harm if it failed. Add a second app with different rules. Then decide whether to continue.
 
-Each app passes through six stages. The first three move no users:
+Each app passes through six stages. The risk to users rises as you go, and so should your attention:
 
-| Stage | What you are being asked to accept |
-| --- | --- |
-| 1. Inventory | We know what this app does, who owns it and what rules apply |
-| 2. Baseline | We know how well it works today |
-| 3. Shadow | We tested the gateway with copied requests, and it met the limits |
-| 4. Canary | A small share of requests may use the gateway |
-| 5. Cutover | All requests may use it, and we have practiced switching back |
-| 6. Retire | We are ready to give up the old path |
+| Stage | Who is affected if it goes wrong | How hard it is to go back |
+| --- | --- | --- |
+| 1. Inventory | Nobody | Nothing to undo |
+| 2. Baseline | Nobody | Nothing to undo |
+| 3. Shadow | No users directly, but data and spending are at risk | Stop copying |
+| 4. Canary | A small share of requests | Quick switch |
+| 5. Cutover | Everyone who uses the app | Quick switch, if it was practiced |
+| 6. Retire | Everyone who uses the app | Slow: needs a new key and approval |
 
-**Pay most attention before stage 6.** Until then, switching back is quick. Afterward, it needs a new key and a new approval.
+### Stage 1. Inventory: know what you have
+
+**What happens:** the team writes down what the app does, who owns it, which models it uses and which rules it must follow.
+
+**What is at stake:** rules nobody wrote down cannot be checked. If this stage is rushed, every later "pass" is measured against the wrong thing. It can also turn up AI use that nobody knew about.
+
+**Ask:** who agreed to these rules, and did security see them?
+
+**You are accepting that:** these are the right rules for this app.
+
+### Stage 2. Baseline: know how well it works today
+
+**What happens:** the team measures the app as it is now: how often it fails, how long it takes and how accurate it is. Then it sends made-up requests through the gateway to check the basics.
+
+**What is at stake:** without a "before", nobody can prove what changed. If users complain later, you will be left with opinions about whether the gateway is to blame.
+
+**Ask:** is the app good enough today? Moving a poor app gives you a poor app in a new place.
+
+**You are accepting that:** this is a fair picture of normal service.
+
+### Stage 3. Shadow: test with real work, without real consequences
+
+**What happens:** users still get their answers the old way. Behind the scenes, copies of their requests go through the gateway and the results are compared. The team also breaks things on purpose, to see whether the protections work.
+
+**What is at stake:** this is your best chance to find serious problems before users do. It has risks of its own:
+
+- **Data:** the copies contain real information, so the data rules must already apply.
+- **Duplicate actions:** if a copied request can act, you could pay an invoice twice or email a customer twice.
+- **Cost:** you pay for each copied request as well as the original.
+
+**Ask:** which failures did we cause on purpose, and what happened? If the answer is "none", the test is not finished.
+
+**You are accepting that:** the gateway is safe enough for a small number of real users.
+
+### Stage 4. Canary: let a few requests through
+
+**What happens:** a small share of real requests, about 10% in our lab, now depends on the gateway. Everyone else stays on the old path.
+
+**What is at stake:** real users can now be affected, but only a few. If you skip this stage, the first people to find a problem could be all of your customers at once. If you rush it, you may miss problems that appear only at busy times, such as month-end.
+
+**Ask:** did the trial include a busy period, and who was watching?
+
+**You are accepting that:** what worked for a few is ready for everyone.
+
+### Stage 5. Cutover: move everyone
+
+**What happens:** the team first practices switching back. Then all requests go through the gateway, while the old path stays ready.
+
+**What is at stake:** a gateway problem now affects every user of this app. How long it lasts depends on how quickly you can switch back. In our lab, every request failed while the app was cut off, until someone switched it back by hand.
+
+**Ask:** who can switch back, how long did it take in practice, and can they do it at night?
+
+**You are accepting that:** the whole app may depend on the gateway, because the way back works.
+
+### Stage 6. Retire: close the old path
+
+**What happens:** the old keys are switched off, so the app can reach its AI provider only through the gateway.
+
+**What is at stake:** there is risk on both sides.
+
+- **Too early:** you lose your quick way back while problems may still appear.
+- **Too late, or never:** old keys keep working. People can go around your rules and spending limits, and a stolen key is still useful to a thief.
+
+**Ask:** has the app run through a full business cycle, and is anything still using the old key?
+
+**You are accepting that:** you are ready to depend on the gateway, and the emergency plan no longer relies on the old path.
+
+**This is the decision to slow down for.** You can undo the earlier stages quickly. Undoing this one takes a new key and a new approval.
 
 ## What to ask for
 
@@ -63,7 +205,13 @@ Ask for the summary page, not a status meeting. Here are two real examples from 
 - [Both apps finished](../examples/healthy/summary.md)
 - [Both apps stopped](../examples/leaky-fallback/summary.md), because the gateway sent requests to a provider they were not approved to use
 
-When an app is NOT CLEAR, there are three reasonable responses: fix the problem, change the limit openly and have it approved, or leave the app where it is. Going ahead anyway is not one of them.
+When an app is NOT CLEAR, there are three reasonable responses:
+
+1. Fix the problem and run the stage again.
+2. Change the limit openly, and have the new limit approved.
+3. Leave the app where it is.
+
+Going ahead anyway is not one of them. It teaches every team that the checks are optional.
 
 ## When to stop
 
