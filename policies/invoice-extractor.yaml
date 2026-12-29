@@ -1,0 +1,66 @@
+# Policy for a fictional app. The limits are examples, not recommendations.
+
+app: invoice-extractor
+policy_version: 1
+purpose: Pull supplier, date and total from internal invoices
+owner: finance-platform
+approvers: [security, finance-platform]
+approved_by: [security, finance-platform]   # change this only through code review
+
+models:
+  primary: provider-a/model-large
+  fallbacks:                                # anything not listed is forbidden
+    - provider-a-second-region/model-large
+
+# What the app must prove before leaving each stage.
+# "Added" and "drop" compare the gateway with the direct path.
+checks:
+  baseline:
+    min_requests: 100
+    min_direct_success_percent: 97.0
+    min_direct_accuracy_percent: 95.0
+    min_replay_success_percent: 97.0
+  shadow:
+    min_requests: 500
+    max_added_error_rate_points: 0.5
+    max_added_p95_latency_ms: 150
+    min_valid_output_percent: 99.0
+    max_accuracy_drop_points: 1.0
+    max_shadow_spend_usd: 25
+    max_real_actions_by_copies: 0
+    max_forbidden_provider_calls: 0
+  canary:
+    min_requests: 50
+    max_added_error_rate_points: 2.0
+    max_added_p95_latency_ms: 150
+    min_valid_output_percent: 98.0
+  cutover:
+    min_requests: 200
+    max_added_error_rate_points: 0.5
+    max_added_p95_latency_ms: 150
+    min_valid_output_percent: 99.0
+    min_rollback_success_percent: 95.0
+  retire:
+    min_requests: 100
+    max_direct_calls: 0
+    max_old_key_accepted: 0
+    min_gateway_success_percent: 97.0
+
+way_back:
+  inventory: nothing has moved
+  baseline: nothing has moved
+  shadow: turn off request copying; users are already on the direct path
+  canary: send all traffic to the direct path
+  cutover: send all traffic to the direct path
+  retire: issue a new direct key, which needs approval from security
+
+# Written down for reviewers. These are not checked yet, and every
+# report says so.
+not_checked_yet:
+  data_class: internal
+  contains_personal_data: true
+  allowed_regions: [us]
+  log_prompts: false
+  log_retention_days: 30
+  monthly_limit_usd: 1200
+  at_monthly_limit: queue
