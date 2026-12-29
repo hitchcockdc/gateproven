@@ -17,6 +17,7 @@ ADVICE = {
     "max_provider_calls_per_request": "Turn off repeated retries. During an outage they multiply load on a provider that is already struggling.",
     "max_overspend_percent": "Do not rely on this spending limit until it stops requests. Check that it is switched on.",
     "max_personal_data_leaks": "Stop copying now. Details that should be masked reached a provider. Check the masking step.",
+    "max_calls_outside_allowed_regions": "Stop copying now. Requests reached a region this app may not use. Check the provider address behind each model name, including backups.",
     "min_rollback_success_percent": "Fix the way back before sending everyone through the gateway.",
     "max_direct_calls": "Find what is still calling the provider directly.",
     "max_old_key_accepted": "Revoke the old direct key.",

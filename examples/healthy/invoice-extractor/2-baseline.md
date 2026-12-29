@@ -17,6 +17,6 @@ All 4 checks passed.
 
 **Way back:** nothing has moved.
 
-**In the policy but not checked yet:** data class, allowed regions, log prompts, log retention days, spending limit period, at spending limit.
+**In the policy but not checked yet:** data class, log prompts, log retention days, spending limit period, at spending limit.
 
-_Policy version 1, file fingerprint `1f41e5593192`. Owner: finance-platform._
+_Policy version 1, file fingerprint `72a192ff7d73`. Owner: finance-platform._

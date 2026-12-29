@@ -25,11 +25,22 @@ def _reply(prompt, mistake_rate):
     return json.dumps({name.lower(): value for name, value in found.items()})
 
 
+def completion(model, prompt, text):
+    tokens_in, tokens_out = len(prompt) // 4, max(1, len(text) // 4)
+    return {
+        "id": "fake", "object": "chat.completion", "created": 0, "model": model,
+        "choices": [{"index": 0, "finish_reason": "stop",
+                     "message": {"role": "assistant", "content": text}}],
+        "usage": {"prompt_tokens": tokens_in, "completion_tokens": tokens_out,
+                  "total_tokens": tokens_in + tokens_out},
+    }
+
+
 class FakeProvider:
     """Keeps its own call log, so checks need not trust the gateway's word."""
 
-    def __init__(self, name, keys, error_rate=0.01, mistake_rate=0.02):
-        self.name, self.keys = name, set(keys)
+    def __init__(self, name, keys, region="us", error_rate=0.01, mistake_rate=0.02):
+        self.name, self.keys, self.region = name, set(keys), region
         self.error_rate, self.mistake_rate = error_rate, mistake_rate
         self.down = False
         self.recording = False
@@ -72,15 +83,7 @@ class FakeProvider:
         time.sleep(0.02 + 0.03 * _chance("delay", content))
         if self.down or _chance("error", self.name, content) < self.error_rate:
             return 503, {"error": {"message": "provider unavailable", "type": "server_error"}}
-        text = _reply(content, self.mistake_rate)
-        tokens_in, tokens_out = len(prompt) // 4, len(text) // 4
-        return 200, {
-            "id": "fake", "object": "chat.completion", "created": 0, "model": body["model"],
-            "choices": [{"index": 0, "finish_reason": "stop",
-                         "message": {"role": "assistant", "content": text}}],
-            "usage": {"prompt_tokens": tokens_in, "completion_tokens": tokens_out,
-                      "total_tokens": tokens_in + tokens_out},
-        }
+        return 200, completion(body["model"], prompt, _reply(content, self.mistake_rate))
 
     def close(self):
         self.server.shutdown()

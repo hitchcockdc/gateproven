@@ -13,6 +13,7 @@ FAULTS = {
     "unsafe-copies": "max_real_actions_by_copies",
     "retry-storm": "max_provider_calls_per_request",
     "no-spending-limit": "max_overspend_percent",
+    "wrong-region": "max_calls_outside_allowed_regions",
     "unmasked-data": "max_personal_data_leaks",
 }
 

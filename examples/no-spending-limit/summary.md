@@ -11,12 +11,12 @@
 
 ## Needs attention
 
-- **invoice-extractor** (finance-platform): spending past the limit was 327.8%; the policy allows at most 25%.
-- **public-summarizer** (web-content): spending past the limit was 338.24%; the policy allows at most 25%.
+- **invoice-extractor** (finance-platform): spending past the limit was 327.5%; the policy allows at most 25%.
+- **public-summarizer** (web-content): spending past the limit was 339.44%; the policy allows at most 25%.
 
 ## The rules differ by app
 
-| App | Approved models | Masked before sending | Spending limit |
-| --- | --- | --- | ---: |
-| invoice-extractor | provider-a/model-large, provider-a-second-region/model-large | email, phone | $1,200 |
-| public-summarizer | provider-b/model-small, provider-a/model-large | email | $300 |
+| App | Approved models | Allowed regions | Masked before sending | Spending limit |
+| --- | --- | --- | --- | ---: |
+| invoice-extractor | provider-a/model-large, provider-a-second-region/model-large | us | email, phone | $1,200 |
+| public-summarizer | provider-b/model-small, provider-a/model-large | us, eu | email | $300 |

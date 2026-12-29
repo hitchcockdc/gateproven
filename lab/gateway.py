@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 class Gateway:
     """One gateway shared by every app, as it would be in practice."""
 
-    def __init__(self, folder, policy_paths, keys, provider_key, providers, models, fallbacks, fault):
+    def __init__(self, folder, policy_paths, keys, provider_key, providers, models, fallbacks, fault="healthy", wrong_sites=None):
         self.folder = Path(folder).resolve()
         self.folder.mkdir(parents=True, exist_ok=True)
         with socket.socket() as sock:
@@ -33,14 +33,19 @@ class Gateway:
         shutil.copy(ROOT / "lab" / "gateway_plugins.py", self.folder)
         # Even one retry per provider doubles the load. More would only make the lab slower.
         retries = 1 if fault == "retry-storm" else 0
+        # Each model name can have several addresses. The gateway shares requests between them.
+        addresses = [(name, providers[name.split("/")[0]]) for name in models]
+        if fault == "wrong-region":
+            addresses += [(name, wrong_sites[name.split("/")[0]]) for name in models
+                          if name.split("/")[0] in wrong_sites]
         config = {
             "model_list": [
                 {"model_name": name,
                  "litellm_params": {"model": "openai/" + name.split("/")[1], "api_key": provider_key,
-                                    "api_base": providers[name.split("/")[0]].url,
+                                    "api_base": site.url,
                                     "input_cost_per_token": PRICE_IN / 1e6,
                                     "output_cost_per_token": PRICE_OUT / 1e6}}
-                for name in models
+                for name, site in addresses
             ],
             # The lists cover every app's needs, so they name models that some apps may not use.
             "router_settings": {"fallbacks": fallbacks, "num_retries": retries, "disable_cooldowns": True},

@@ -1,0 +1,33 @@
+# Which model should sort customer questions into topics?
+# The limits and prices are examples. The questions and the answers are real.
+
+name: support-routing
+question: Which model should decide which team gets a customer's question?
+data: examples/data/banking77
+current: nearest-examples
+candidates: [word-counts, word-counts-small]
+
+# Topics that go to the fraud and lost-card team. Missing one could cost a customer money.
+urgent_topics:
+  - lost_or_stolen_card
+  - lost_or_stolen_phone
+  - compromised_card
+  - card_payment_not_recognised
+  - cash_withdrawal_not_recognised
+  - direct_debit_payment_not_recognised
+
+# A model must meet every one of these before it is worth trying on live requests.
+limits:
+  min_requests: 1000
+  min_gateway_success_percent: 99.0
+  min_accuracy_percent: 80.0
+  min_urgent_found_percent: 95.0
+  max_false_urgent_percent: 2.0
+  max_p95_latency_ms: 500
+  max_cost_per_1000_usd: 2.50
+
+# Made up, in dollars per million tokens. Replace them with your provider's prices.
+prices:
+  nearest-examples: {input: 3.00, output: 15.00}
+  word-counts: {input: 1.00, output: 5.00}
+  word-counts-small: {input: 0.25, output: 1.25}

@@ -17,6 +17,6 @@ All 4 checks passed.
 
 **Way back:** issue a new direct key, which needs approval from web-content.
 
-**In the policy but not checked yet:** data class, allowed regions, log prompts, log retention days, spending limit period, at spending limit.
+**In the policy but not checked yet:** data class, log prompts, log retention days, spending limit period, at spending limit.
 
-_Policy version 1, file fingerprint `1c0815487eef`. Owner: web-content._
+_Policy version 1, file fingerprint `718897a25b28`. Owner: web-content._

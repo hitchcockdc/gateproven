@@ -18,10 +18,17 @@ LABELS = {
     "max_provider_calls_per_request": ("Provider calls per request during an outage", ""),
     "max_overspend_percent": ("Spending past the limit", "%"),
     "max_personal_data_leaks": ("Personal details that reached a provider", ""),
+    "max_calls_outside_allowed_regions": ("Calls that reached a region not allowed", ""),
     "min_rollback_success_percent": ("Direct path success with the gateway cut off", "%"),
     "max_direct_calls": ("Direct calls still being made", ""),
     "max_old_key_accepted": ("Times the old direct key was accepted", ""),
     "min_gateway_success_percent": ("Gateway success", "%"),
+    # Used when comparing models, not when moving an app.
+    "min_accuracy_percent": ("Right topic", "%"),
+    "min_urgent_found_percent": ("Urgent questions sent to the urgent team", "%"),
+    "max_false_urgent_percent": ("Ordinary questions wrongly marked urgent", "%"),
+    "max_p95_latency_ms": ("95th percentile response time", " ms"),
+    "max_cost_per_1000_usd": ("Cost per 1,000 questions", " USD"),
 }
 
 

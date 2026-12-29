@@ -11,7 +11,7 @@
 
 ## The rules differ by app
 
-| App | Approved models | Masked before sending | Spending limit |
-| --- | --- | --- | ---: |
-| invoice-extractor | provider-a/model-large, provider-a-second-region/model-large | email, phone | $1,200 |
-| public-summarizer | provider-b/model-small, provider-a/model-large | email | $300 |
+| App | Approved models | Allowed regions | Masked before sending | Spending limit |
+| --- | --- | --- | --- | ---: |
+| invoice-extractor | provider-a/model-large, provider-a-second-region/model-large | us | email, phone | $1,200 |
+| public-summarizer | provider-b/model-small, provider-a/model-large | us, eu | email | $300 |

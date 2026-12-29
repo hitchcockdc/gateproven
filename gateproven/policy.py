@@ -19,6 +19,7 @@ REQUIRED_CHECKS = {
         "min_valid_output_percent", "max_accuracy_drop_points", "max_shadow_spend_usd",
         "max_real_actions_by_copies", "max_forbidden_provider_calls",
         "max_provider_calls_per_request", "max_overspend_percent", "max_personal_data_leaks",
+        "max_calls_outside_allowed_regions",
     },
     "canary": {
         "min_requests", "max_added_error_rate_points", "max_added_p95_latency_ms",
@@ -36,7 +37,7 @@ REQUIRED_CHECKS = {
 
 FIELDS = {
     "app", "policy_version", "purpose", "owner", "approvers", "approved_by",
-    "models", "mask", "spending_limit_usd", "checks", "way_back", "not_checked_yet",
+    "models", "allowed_regions", "mask", "spending_limit_usd", "checks", "way_back", "not_checked_yet",
 }
 MASKABLE = {"email", "phone"}
 
@@ -97,6 +98,9 @@ def load(path):
             raise PolicyError(f"{name} must be a list")
     if not data["approvers"]:
         raise PolicyError("approvers must name at least one approver")
+    regions = data["allowed_regions"]
+    if not isinstance(regions, list) or not regions or not all(isinstance(r, str) and r for r in regions):
+        raise PolicyError("allowed_regions must be a list naming at least one region")
     if not isinstance(data["mask"], list) or not set(data["mask"]) <= MASKABLE:
         raise PolicyError(f"mask must be a list drawn from: {', '.join(sorted(MASKABLE))}")
     if not _is_limit(data["spending_limit_usd"]) or data["spending_limit_usd"] == 0:

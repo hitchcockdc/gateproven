@@ -12,6 +12,7 @@ models:
   fallbacks:                                # anything not listed is forbidden
     - provider-a/model-large
 
+allowed_regions: [us, eu]                   # where requests may be sent, including backups
 mask: [email]                               # hidden before a request reaches a provider
 spending_limit_usd: 300
 
@@ -35,6 +36,7 @@ checks:
     max_provider_calls_per_request: 2       # one for each approved model
     max_overspend_percent: 25
     max_personal_data_leaks: 0
+    max_calls_outside_allowed_regions: 0
   canary:
     min_requests: 50
     max_added_error_rate_points: 2.0
@@ -64,7 +66,6 @@ way_back:
 # report says so.
 not_checked_yet:
   data_class: public
-  allowed_regions: [us, eu]
   log_prompts: false
   log_retention_days: 30
   spending_limit_period: monthly

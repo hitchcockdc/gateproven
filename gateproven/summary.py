@@ -44,8 +44,10 @@ def summarize(policies, folder, lab=False):
     if waiting:
         lines += ["", "## Needs attention", ""] + [f"- {item}" for item in waiting]
     lines += ["", "## The rules differ by app", "",
-              "| App | Approved models | Masked before sending | Spending limit |", "| --- | --- | --- | ---: |"]
-    lines += [f"| {p.app} | {', '.join(p.allowed_models)} | {', '.join(p.data['mask']) or 'nothing'} "
+              "| App | Approved models | Allowed regions | Masked before sending | Spending limit |",
+              "| --- | --- | --- | --- | ---: |"]
+    lines += [f"| {p.app} | {', '.join(p.allowed_models)} "
+              f"| {', '.join(p.data['allowed_regions'])} | {', '.join(p.data['mask']) or 'nothing'} "
               f"| ${p.data['spending_limit_usd']:,} |" for p in policies]
     path = Path(folder) / "summary.md"
     path.write_text("\n".join(lines) + "\n")

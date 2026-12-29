@@ -10,8 +10,9 @@ GateProven gives each app a policy file and checks it at every stage of the move
 
 ## Start here
 
-- **Deciding whether to adopt a gateway?** Read the [guide for leaders](docs/for-leaders.md). It has no code.
+- **Deciding whether to adopt a gateway?** Read the [two-page brief for leaders](docs/for-leaders.md). It has no code. The [full reference](docs/leaders-reference.md) goes deeper.
 - **Moving apps onto one?** Read on, then run the lab.
+- **Choosing between models?** See [comparing models on real work](docs/comparing-models.md), with an example that uses real customer questions.
 - **Just looking?** Compare a [run where both apps finished](examples/healthy/summary.md) with a [run where both were stopped](examples/leaky-fallback/summary.md).
 
 ## Try it
@@ -30,6 +31,7 @@ The two apps share the gateway but not the rules:
 | --- | --- | --- |
 | Work | Reads internal invoices | Summarizes published articles |
 | Approved providers | A, and A's second region | B, then A |
+| Allowed regions | US | US and EU |
 | Masked before sending | Email addresses and phone numbers | Email addresses |
 | Added delay allowed | 150 ms | 400 ms |
 | Spending limit | $1,200 | $300 |
@@ -44,6 +46,7 @@ Each of these plants one fault in the gateway or the lab. Both apps should be st
 | --- | --- |
 | `./run.sh --scenario slow-gateway` | One request in ten is held up |
 | `./run.sh --scenario leaky-fallback` | Requests can fall back to an unapproved provider |
+| `./run.sh --scenario wrong-region` | An approved model name also points to a region no app may use |
 | `./run.sh --scenario unsafe-copies` | Copied requests can take real actions |
 | `./run.sh --scenario retry-storm` | Providers that are down are tried twice as often |
 | `./run.sh --scenario no-spending-limit` | Spending limits are ignored |
@@ -64,9 +67,19 @@ Add `--app invoice-extractor` to run one app.
 
 The model stays the same throughout. Changing models is a separate decision, made after the move, so that a failure has one likely cause instead of two.
 
+## Compare models on real questions
+
+After the move, the gateway makes it easier to try other models. This sends 3,080 real customer questions to each of three small models and reports which are worth a live trial:
+
+```sh
+./run.sh compare
+```
+
+It takes about four minutes and needs no keys. The models are real but small, and they are not language models. The [guide](docs/comparing-models.md) explains the result, gives three more examples and lists what to settle before testing with your own data. Read the [finished report](examples/compare-support-routing/report.md).
+
 ## Why you can trust the checks
 
-- **They look for evidence outside the gateway.** Forbidden calls and leaked details are counted in the providers' own logs. Real actions are counted where they happen.
+- **They look for evidence outside the gateway.** Forbidden calls, regions and leaked details are counted in the providers' own logs. Real actions are counted where they happen.
 - **A missing measurement fails.** So does a test that never reached its target.
 - **Checks cannot be quietly removed.** A policy with a missing or misspelled check is refused.
 - **Changing the policy starts the app again** from the first stage.
@@ -80,9 +93,10 @@ You probably do not need this if you have one or two AI apps, one provider and n
 ## What it does not do
 
 - **It is not a gateway.** It works around an existing one, currently LiteLLM.
-- **It does not judge model quality.** The lab's provider is a simple script. It shows that the checks work, not that a model is good.
-- **It is not a compliance certificate.** CLEAR means the listed checks passed, and nothing more. The leaders' guide explains [what a CLEAR result does not tell you](docs/for-leaders.md#what-a-clear-result-does-not-tell-you).
-- **It does not check everything in the policy yet.** Data class, region, logging and what happens at the spending limit are recorded but not checked. Every report says so.
+- **It does not judge commercial models.** The move is tested with scripted providers, and the comparison uses three small models. Neither says anything about a model you would buy.
+- **It is not a compliance certificate.** CLEAR means the listed checks passed, and nothing more. The leaders' reference explains [what a CLEAR result does not tell you](docs/leaders-reference.md#what-a-clear-result-does-not-tell-you).
+- **It does not check everything in the policy yet.** Data class, logging and what happens at the spending limit are recorded but not checked. Every report says so.
+- **The region check has limits.** It shows which region each request arrived in, at the shadow stage. It cannot show where a provider then processes or stores the data.
 - **Masking is not complete protection.** The lab masks ordinary email addresses and phone numbers. Details written in an unusual way still get through, and every shadow report shows how many.
 - **Spending limits are basic.** The lab keeps a running total in memory. It does not reset each month, and it restarts with the gateway.
 - **It trusts the approvals written in the policy file.** Protect that file with code review.
@@ -93,12 +107,15 @@ You probably do not need this if you have one or two AI apps, one provider and n
 
 | Path | Purpose |
 | --- | --- |
-| `docs/for-leaders.md` | Deciding whether to adopt a gateway, and what to ask for |
+| `docs/for-leaders.md` | Two-page brief: whether to adopt a gateway, and what to ask for |
+| `docs/leaders-reference.md` | The same decisions in full, with what is at stake |
+| `docs/comparing-models.md` | Choosing between models, with examples |
+| `comparisons/` | Settings for a model comparison |
 | `policies/` | One policy file per app |
 | `gateproven/` | Policy rules, checks, stage order, reports and the traffic switch |
 | `lab/` | The two sample apps, fake providers and gateway setup |
-| `examples/` | Reports from real lab runs |
-| `tests/` | `test_rules.py` takes a second; `test_lab.py` runs the gateway and takes several minutes |
+| `examples/` | Reports from real lab runs, and the public test questions |
+| `tests/` | `test_rules.py` takes a second, `test_compare.py` under a minute, and `test_lab.py` several minutes |
 
 Run the tests after `./run.sh` has set things up:
 
@@ -119,6 +136,8 @@ LiteLLM is pinned to 1.115.0 and every package is checked against a recorded has
 
 ## Credit and license
 
-This project was prompted by a social media post about designing a shared LLM gateway for fifteen teams. _Author and link to be added before publication._ The text, design and code here are original.
+This project was prompted by a social media comment about designing a shared LLM gateway for fifteen teams. We could not find the comment again to credit its author. If you wrote it, please open an issue and we will add your name. The text, design and code here are original.
 
-No license has been chosen yet.
+The customer questions in `examples/data/banking77/` are from PolyAI, under [CC BY 4.0](examples/data/banking77/README.md).
+
+No license has been chosen yet for the rest.

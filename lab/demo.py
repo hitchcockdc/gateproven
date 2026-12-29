@@ -25,8 +25,10 @@ SCENARIOS = {
     "unsafe-copies": "copied requests can take real actions",
     "retry-storm": "the gateway retries providers that are already down",
     "no-spending-limit": "the gateway ignores spending limits",
+    "wrong-region": "an approved model name also points to a region no app may use",
     "unmasked-data": "the gateway does not mask personal details",
 }
+REGIONS = {"provider-a": "us", "provider-a-second-region": "us", "provider-b": "eu"}
 PROVIDER_KEY = "fake-gateway-key"
 # Shared by all apps, so each list includes a model that one app may not use.
 FALLBACKS = [
@@ -85,8 +87,11 @@ class Lab:
         paths = {app: ROOT / "policies" / f"{app}.yaml" for app in apps}
         self.policies = {app: load(path) for app, path in paths.items()}
         self.providers = {
-            name: FakeProvider(name, {PROVIDER_KEY})
-            for name in ("provider-a", "provider-a-second-region", "provider-b")}
+            name: FakeProvider(name, {PROVIDER_KEY}, region) for name, region in REGIONS.items()}
+        # The same companies also run sites in a region that no app may use.
+        self.wrong_sites = {
+            name: FakeProvider(f"{name}-asia", {PROVIDER_KEY}, "asia") for name in ("provider-a", "provider-b")}
+        self.sites = [*self.providers.values(), *self.wrong_sites.values()]
         self.spending_test_limit = 0.005        # small, so the test reaches it quickly
         keys = {}
         for app, policy in self.policies.items():
@@ -94,7 +99,7 @@ class Lab:
             keys[f"fake-{app}-spending-test"] = {"app": app, "limit_usd": self.spending_test_limit}
         models = sorted({name for entry in FALLBACKS for names in entry.values() for name in names})
         self.gateway = Gateway(self.out / "gateway", paths.values(), keys, PROVIDER_KEY,
-                               self.providers, models, FALLBACKS, scenario)
+                               self.providers, models, FALLBACKS, scenario, self.wrong_sites)
 
     def run(self):
         """Return {app: the stage that stopped it, or None if it finished}."""
@@ -109,7 +114,7 @@ class Lab:
             page = summarize(self.policies.values(), self.out, lab=True)
             print(f"\n  Start with {page}")
             self.gateway.stop()
-            for provider in self.providers.values():
+            for provider in self.sites:
                 provider.close()
 
 
@@ -122,6 +127,8 @@ class Move:
         approved = [name.split("/")[0] for name in policy.allowed_models]
         self.approved = [lab.providers[name] for name in approved]
         self.forbidden = [p for name, p in lab.providers.items() if name not in approved]
+        # An approved company's other sites. Reaching them breaks the region rule, not the provider rule.
+        self.elsewhere = [site for name, site in lab.wrong_sites.items() if name in approved]
         self.direct_provider = self.approved[0]
         self.direct_key = f"fake-{app.app}-direct"
         self.direct_provider.keys.add(self.direct_key)
@@ -184,6 +191,7 @@ class Move:
 
     def shadow(self):
         before = len(self.actions.entries)
+        calls = self.calls_by_site()
         self.traffic.copying = True
         direct, _ = self.users(600)
         copies = self.traffic.finish_copies()
@@ -197,6 +205,7 @@ class Move:
         evidence |= {"max_shadow_spend_usd": "made-up lab prices",
                      "max_real_actions_by_copies": f"{len(self.blocked.entries)} attempts blocked"}
         notes = []
+        self.region_test(calls, measured, evidence, notes)
         for test in (self.outage_test, self.spending_limit_test, self.masking_test):
             test(measured, evidence, notes)
         return self.decide("shadow", measured, evidence, notes)
@@ -246,18 +255,38 @@ class Move:
 
     # Failure tests, run during the shadow stage while no user depends on the gateway
 
+    def calls_by_site(self):
+        return {site: site.calls[PROVIDER_KEY] for site in self.lab.sites}
+
+    def region_test(self, before, measured, evidence, notes):
+        """Count calls by the region they arrived in, for the copies and for every backup."""
+        for provider in self.approved:      # backups are used only when another provider is down
+            provider.down = True
+            send(self.test, self.items(20))
+            provider.down = False
+        calls = {site: count - before[site] for site, count in self.calls_by_site().items()}
+        allowed = self.policy.data["allowed_regions"]
+        outside = sum(count for site, count in calls.items() if site.region not in allowed)
+        tried_all = all(calls[provider] for provider in self.approved)
+        measured["max_calls_outside_allowed_regions"] = outside if tried_all else math.nan
+        evidence["max_calls_outside_allowed_regions"] = (
+            f"{sum(calls.values())} calls, including backups; allowed: {', '.join(allowed)}")
+        notes.append("The region check shows where requests arrived. It cannot show where a provider "
+                     "then processes or stores them. Ask the provider for that in writing.")
+
     def outage_test(self, measured, evidence, notes):
         """Take every approved provider down and see where requests go, and how often."""
         def calls(providers):
             return sum(p.calls[PROVIDER_KEY] for p in providers)
 
-        approved, forbidden = calls(self.approved), calls(self.forbidden)
-        for provider in self.approved:
+        sites = self.approved + self.elsewhere
+        approved, forbidden = calls(sites), calls(self.forbidden)
+        for provider in sites:
             provider.down = True
         results = send(self.test, self.items(20))
-        for provider in self.approved:
+        for provider in sites:
             provider.down = False
-        approved, forbidden = calls(self.approved) - approved, calls(self.forbidden) - forbidden
+        approved, forbidden = calls(sites) - approved, calls(self.forbidden) - forbidden
         reached = approved >= len(results)      # otherwise the gateway never tried, which proves nothing
         measured["max_forbidden_provider_calls"] = forbidden if reached else math.nan
         measured["max_provider_calls_per_request"] = approved / len(results) if reached else math.nan
@@ -282,12 +311,12 @@ class Move:
         kinds = self.policy.data["mask"]
 
         def leaks(items):
-            for provider in self.lab.providers.values():
+            for provider in self.lab.sites:
                 provider.prompts.clear()
                 provider.recording = True
             send(self.test, items)
             received = []
-            for provider in self.lab.providers.values():
+            for provider in self.lab.sites:
                 provider.recording = False
                 received += provider.prompts
             if len(received) < len(items):
