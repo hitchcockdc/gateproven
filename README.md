@@ -81,7 +81,7 @@ You probably do not need this if you have one or two AI apps, one provider and n
 
 - **It is not a gateway.** It works around an existing one, currently LiteLLM.
 - **It does not judge model quality.** The lab's provider is a simple script. It shows that the checks work, not that a model is good.
-- **It is not a compliance certificate.** CLEAR means the listed checks passed, and nothing more.
+- **It is not a compliance certificate.** CLEAR means the listed checks passed, and nothing more. The leaders' guide explains [what a CLEAR result does not tell you](docs/for-leaders.md#what-a-clear-result-does-not-tell-you).
 - **It does not check everything in the policy yet.** Data class, region, logging and what happens at the spending limit are recorded but not checked. Every report says so.
 - **Masking is not complete protection.** The lab masks ordinary email addresses and phone numbers. Details written in an unusual way still get through, and every shadow report shows how many.
 - **Spending limits are basic.** The lab keeps a running total in memory. It does not reset each month, and it restarts with the gateway.

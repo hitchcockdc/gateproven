@@ -224,4 +224,82 @@ Pause the program if any of these is true:
 
 ## What a CLEAR result does not tell you
 
-It means the listed checks passed. It does not prove that a model gives good answers, that the gateway can handle your busiest day, or that you meet a law or standard. Each report lists the policy rules that were not checked.
+**CLEAR means one thing: the app passed the listed checks, within the limits you approved, at the time of the test.** That is useful evidence for a decision. It is not a guarantee, and it does not make the decision for you.
+
+The danger is reading more into it. A green result can end a conversation that should have continued. These are the gaps to keep in mind:
+
+| CLEAR does not tell you that | Ask for this as well |
+| --- | --- |
+| The rules were the right ones | A yearly review of the limits, and one after any incident |
+| The AI gives good answers | A review of real answers by people who know the work |
+| It will cope with your busiest day | A load test at your expected peak, with room to spare |
+| It will still be true next month | Ongoing monitoring, and a new check after changes |
+| Every rule was checked | A named person for each unchecked rule |
+| Personal data is fully protected | Limits on what is sent in the first place |
+| The gateway is secure | A separate security review |
+| You meet a law or standard | Advice from your legal and compliance teams |
+
+### The rules may be wrong
+
+**What is not proven:** the checks compare the app with the limits in its policy. They cannot tell you whether those limits make sense.
+
+**What is at stake:** a generous limit makes almost anything pass. If the policy allows answers to be two seconds slower, the report can say CLEAR while customers give up waiting.
+
+**Ask:** who chose each limit, and what would a user notice if we only just met it?
+
+### The AI may still give poor answers
+
+**What is not proven:** the checks ask whether the gateway changed how the app performs. If the app gave poor answers before, it can give equally poor answers afterward and still pass.
+
+**What is at stake:** people may act on wrong information and trust it more because a report said CLEAR. This matters most when answers affect money, health, jobs or legal rights.
+
+**Ask:** who reviews real answers, how often, and what happens when they find a bad one?
+
+### Your busiest day may be different
+
+**What is not proven:** the lab sends only a few requests at a time. It does not copy your peak, such as month-end, a product launch or a major news event.
+
+**What is at stake:** a gateway that works well on a quiet day can slow down or fail when everyone needs it. Because it is shared, one busy app can also slow down the others.
+
+**Ask:** what is our expected peak, have we tested above it, and which apps get priority if there is not enough room?
+
+### Things change after the test
+
+**What is not proven:** a report describes one moment. Providers update their models, teams change their apps and the gateway gets new versions. GateProven does not watch an app after its move is complete.
+
+**What is at stake:** you could rely on a result that stopped being true months ago, and find out from a customer.
+
+**Ask:** what do we watch every day, and which changes mean we run the checks again?
+
+### Some rules were not checked
+
+**What is not proven:** GateProven records some rules without checking them yet. These include the type of data, the countries it may be sent to, how long records are kept, and what happens when spending reaches its limit. Every report lists them near the end.
+
+**What is at stake:** a rule that is written down can look like a rule that is enforced. For example, a policy could say "US only" while requests go elsewhere, and the report could still say CLEAR.
+
+**Ask:** for each unchecked rule, who confirms it, and how?
+
+### Some personal data can still get through
+
+**What is not proven:** the masking check uses planted details in ordinary formats. It does not prove that every name, account number or unusual spelling is caught.
+
+**What is at stake:** a passed check can encourage teams to send more sensitive information than they should. Once a provider has received it, you may not be able to get it back.
+
+**Ask:** does this app need to send personal data at all? The safest detail is the one you never send.
+
+### Security and legal duties are separate
+
+**What is not proven:** the checks do not look for ways to break into the gateway. They also do not measure you against any law, contract or industry standard.
+
+**What is at stake:** presenting a CLEAR report as proof of security or compliance could mislead a customer, an auditor or your own board. If something then goes wrong, that claim becomes a problem of its own.
+
+**Ask:** what have our security and legal teams reviewed themselves, and when?
+
+### How to describe a CLEAR result
+
+The words matter when you pass the result on:
+
+- **Say:** "The app passed the agreed checks for this stage. These rules were not checked, and this is who is confirming them."
+- **Do not say:** "The app is safe", "The app is compliant" or "The AI has been approved."
+
+**Before you sign off, ask one last question: what could still go wrong that this report would not show?** A team that understands its own system will have an answer.
