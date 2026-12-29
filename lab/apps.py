@@ -92,6 +92,7 @@ class Result:
     latency_ms: float
     valid: bool = False
     correct: int = 0
+    facts: int = 0
     cost_usd: float = 0.0
 
 
@@ -117,7 +118,7 @@ class Client:
                 data = json.load(reply)
         except (OSError, ValueError):
             return Result(False, (time.perf_counter() - start) * 1000)
-        result = Result(True, (time.perf_counter() - start) * 1000)
+        result = Result(True, (time.perf_counter() - start) * 1000, facts=len(item["facts"]))
         usage = data["usage"]
         result.cost_usd = (usage["prompt_tokens"] * PRICE_IN + usage["completion_tokens"] * PRICE_OUT) / 1e6
         try:

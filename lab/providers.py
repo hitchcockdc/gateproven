@@ -16,7 +16,7 @@ def _chance(*parts):
 
 def _reply(prompt, mistake_rate):
     """Pretend to be a model: read the labeled lines, and sometimes get one wrong."""
-    found = dict(re.findall(r"^(Supplier|Date|Total|Title|Place|Year): (.+)$", prompt, re.M))
+    found = dict(re.findall(r"^([A-Z][a-z]+): (.+)$", prompt, re.M))
     for name in found:
         if _chance("mistake", name, prompt) < mistake_rate:
             found[name] = "unknown"

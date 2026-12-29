@@ -1,4 +1,4 @@
-"""Move two sample apps onto one gateway, stopping any app that is not clear."""
+"""Move the sample apps onto one gateway, stopping any app that is not clear."""
 
 import argparse
 import math
@@ -51,7 +51,7 @@ def ok_percent(results):
 
 def accuracy(results):
     done = [r for r in results if r.ok]
-    return percent(sum(r.correct for r in done), 3 * len(done))
+    return percent(sum(r.correct for r in done), sum(r.facts for r in done))
 
 
 def compare(direct, gateway):
@@ -345,7 +345,7 @@ class Move:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenario", choices=SCENARIOS, default="healthy")
-    parser.add_argument("--app", choices=APPS, help="run one app instead of both")
+    parser.add_argument("--app", choices=APPS, help="run one app instead of all of them")
     parser.add_argument("--out", default="out")
     args = parser.parse_args()
     stopped = Lab(args.scenario, args.out, [args.app] if args.app else tuple(APPS)).run()

@@ -11,7 +11,7 @@ GateProven gives each app a policy file and checks it at every stage of the move
 ## Start here
 
 - **Deciding whether to adopt a gateway?** Read the [two-page brief for leaders](docs/for-leaders.md). It has no code. The [full reference](docs/leaders-reference.md) goes deeper.
-- **Moving apps onto one?** Read on, then run the lab.
+- **Moving apps onto one?** Read on, run the lab, then use the [playbook](docs/playbook.md) for each stage. To try your own app, see [adding an app](docs/adding-an-app.md).
 - **Choosing between models?** See [comparing models on real work](docs/comparing-models.md), with an example that uses real customer questions.
 - **Just looking?** Compare a [run where both apps finished](examples/healthy/summary.md) with a [run where both were stopped](examples/leaky-fallback/summary.md).
 
@@ -110,12 +110,15 @@ You probably do not need this if you have one or two AI apps, one provider and n
 | `docs/for-leaders.md` | Two-page brief: whether to adopt a gateway, and what to ask for |
 | `docs/leaders-reference.md` | The same decisions in full, with what is at stake |
 | `docs/comparing-models.md` | Choosing between models, with examples |
+| `docs/playbook.md` | What to do at each stage, when to stop and how to go back |
+| `docs/adding-an-app.md` | Trying your own app in the lab, then using the checks on a real one |
+| `docs/templates.md` | Blank forms for sign-off, exceptions and model approval |
 | `comparisons/` | Settings for a model comparison |
 | `policies/` | One policy file per app |
 | `gateproven/` | Policy rules, checks, stage order, reports and the traffic switch |
 | `lab/` | The two sample apps, fake providers and gateway setup |
 | `examples/` | Reports from real lab runs, and the public test questions |
-| `tests/` | `test_rules.py` takes a second, `test_compare.py` under a minute, and `test_lab.py` several minutes |
+| `tests/` | `test_rules.py` takes a second, `test_compare.py` under a minute, `test_guides.py` about two minutes, and `test_lab.py` several |
 
 Run the tests after `./run.sh` has set things up:
 
@@ -126,9 +129,7 @@ Run the tests after `./run.sh` has set things up:
 ## Next
 
 1. Try it with people outside the project, both engineers and leaders
-2. A short playbook for each stage, including when to stop
-3. A guide to adding your own app
-4. A second gateway, to show the approach is not tied to LiteLLM
+2. A second gateway, to show the approach is not tied to LiteLLM
 
 ## Safety note
 

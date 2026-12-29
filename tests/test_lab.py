@@ -22,16 +22,16 @@ def test_every_fault_has_a_test():
     assert set(FAULTS) | {"healthy"} == set(SCENARIOS)
 
 
-def test_both_healthy_apps_finish(tmp_path):
+def test_healthy_apps_finish(tmp_path):
     lab = Lab("healthy", tmp_path)
     assert lab.run() == dict.fromkeys(APPS)
     for move in lab.moves.values():
         assert len(list(move.crossing.folder.glob("*.md"))) == 6
-    assert "2 of 2 apps have finished" in (lab.out / "summary.md").read_text()
+    assert f"{len(APPS)} of {len(APPS)} apps have finished" in (lab.out / "summary.md").read_text()
 
 
 @pytest.mark.parametrize("scenario", FAULTS)
-def test_each_planted_fault_stops_both_apps(tmp_path, scenario):
+def test_each_planted_fault_stops_every_app(tmp_path, scenario):
     lab = Lab(scenario, tmp_path)
     assert lab.run() == dict.fromkeys(APPS, "shadow")
     for move in lab.moves.values():

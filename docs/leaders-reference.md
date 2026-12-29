@@ -215,6 +215,8 @@ When an app is NOT CLEAR, there are three reasonable responses:
 
 Going ahead anyway is not one of them. It teaches every team that the checks are optional.
 
+The [templates](templates.md) include a sign-off form and an exception request.
+
 ## When to stop
 
 Pause the program if any of these is true:
