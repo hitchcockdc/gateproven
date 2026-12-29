@@ -10,7 +10,7 @@ GateProven gives each app a policy file and checks it at every stage of the move
 
 ## Try it
 
-You need Python 3.11 or later on Linux or macOS. No accounts or paid keys are needed. The first run downloads about 100 packages.
+You need Python 3.11 or later on Linux or macOS. No accounts or paid keys are needed. The first run downloads about 150 packages.
 
 ```sh
 ./run.sh
