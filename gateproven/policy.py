@@ -18,6 +18,7 @@ REQUIRED_CHECKS = {
         "min_requests", "max_added_error_rate_points", "max_added_p95_latency_ms",
         "min_valid_output_percent", "max_accuracy_drop_points", "max_shadow_spend_usd",
         "max_real_actions_by_copies", "max_forbidden_provider_calls",
+        "max_provider_calls_per_request", "max_overspend_percent", "max_personal_data_leaks",
     },
     "canary": {
         "min_requests", "max_added_error_rate_points", "max_added_p95_latency_ms",
@@ -35,8 +36,9 @@ REQUIRED_CHECKS = {
 
 FIELDS = {
     "app", "policy_version", "purpose", "owner", "approvers", "approved_by",
-    "models", "checks", "way_back", "not_checked_yet",
+    "models", "mask", "spending_limit_usd", "checks", "way_back", "not_checked_yet",
 }
+MASKABLE = {"email", "phone"}
 
 
 class PolicyError(ValueError):
@@ -79,6 +81,10 @@ def _same_keys(actual, expected, where):
         raise PolicyError(f"{where} has unknown entries: {', '.join(sorted(map(str, unknown)))}")
 
 
+def _is_limit(value):
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and 0 <= value < float("inf")
+
+
 def load(path):
     text = Path(path).read_text()
     data = yaml.safe_load(text)
@@ -91,12 +97,16 @@ def load(path):
             raise PolicyError(f"{name} must be a list")
     if not data["approvers"]:
         raise PolicyError("approvers must name at least one approver")
+    if not isinstance(data["mask"], list) or not set(data["mask"]) <= MASKABLE:
+        raise PolicyError(f"mask must be a list drawn from: {', '.join(sorted(MASKABLE))}")
+    if not _is_limit(data["spending_limit_usd"]) or data["spending_limit_usd"] == 0:
+        raise PolicyError("spending_limit_usd must be a number above zero")
     if not isinstance(data["models"]["fallbacks"], list):
         raise PolicyError("models.fallbacks must be a list, which may be empty")
     for stage, names in REQUIRED_CHECKS.items():
         limits = data["checks"][stage]
         _same_keys(limits, names, f"checks.{stage}")
         for name, value in limits.items():
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value < float("inf"):
+            if not _is_limit(value):
                 raise PolicyError(f"checks.{stage}.{name} must be a number, zero or higher")
     return Policy(data, hashlib.sha256(text.encode()).hexdigest()[:12])

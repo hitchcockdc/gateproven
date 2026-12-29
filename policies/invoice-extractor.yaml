@@ -12,6 +12,9 @@ models:
   fallbacks:                                # anything not listed is forbidden
     - provider-a-second-region/model-large
 
+mask: [email, phone]                        # hidden before a request reaches a provider
+spending_limit_usd: 1200
+
 # What the app must prove before leaving each stage.
 # "Added" and "drop" compare the gateway with the direct path.
 checks:
@@ -29,6 +32,9 @@ checks:
     max_shadow_spend_usd: 25
     max_real_actions_by_copies: 0
     max_forbidden_provider_calls: 0
+    max_provider_calls_per_request: 2       # one for each approved model
+    max_overspend_percent: 25
+    max_personal_data_leaks: 0
   canary:
     min_requests: 50
     max_added_error_rate_points: 2.0
@@ -58,9 +64,8 @@ way_back:
 # report says so.
 not_checked_yet:
   data_class: internal
-  contains_personal_data: true
   allowed_regions: [us]
   log_prompts: false
   log_retention_days: 30
-  monthly_limit_usd: 1200
-  at_monthly_limit: queue
+  spending_limit_period: monthly
+  at_spending_limit: queue

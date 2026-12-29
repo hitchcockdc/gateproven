@@ -14,10 +14,22 @@ ADVICE = {
     "max_shadow_spend_usd": "Copy a smaller sample of requests.",
     "max_real_actions_by_copies": "Stop copying now. Copied requests must not be able to act. Check for duplicate records.",
     "max_forbidden_provider_calls": "Stop copying now. The gateway sent requests to a provider this app is not approved to use. Check its access and fallback settings.",
+    "max_provider_calls_per_request": "Turn off repeated retries. During an outage they multiply load on a provider that is already struggling.",
+    "max_overspend_percent": "Do not rely on this spending limit until it stops requests. Check that it is switched on.",
+    "max_personal_data_leaks": "Stop copying now. Details that should be masked reached a provider. Check the masking step.",
     "min_rollback_success_percent": "Fix the way back before sending everyone through the gateway.",
     "max_direct_calls": "Find what is still calling the provider directly.",
     "max_old_key_accepted": "Revoke the old direct key.",
     "min_gateway_success_percent": "Restore direct access if users are affected, then fix the gateway.",
+}
+
+USERS = {
+    "inventory": "No users have been moved.",
+    "baseline": "No users have been moved.",
+    "shadow": "No users have been moved. They still get answers from the direct path.",
+    "canary": "A small share of requests used the gateway.",
+    "cutover": "All requests used the gateway, and the direct path was still available.",
+    "retire": "All requests use the gateway.",
 }
 
 
@@ -42,6 +54,7 @@ def render(policy, record):
             f"- **{check['label']}:** {check['result']}; the policy allows {check['limit']}."
             for check in failed
         ]
+    lines += ["", f"**Effect on users:** {USERS[stage]}"]
     if record["context"].get("lab"):
         lines += ["", "> Lab run with fake providers. It tests the checks, not a real model or a real saving."]
 

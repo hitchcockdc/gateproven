@@ -5,7 +5,8 @@ import yaml
 
 from gateproven.checks import Check, evaluate, p95
 from gateproven.crossing import Crossing, NotClear
-from gateproven.policy import PolicyError, load
+from gateproven.policy import STAGES, PolicyError, load
+from gateproven.summary import summarize
 from gateproven.traffic import Traffic
 
 SAMPLE = "policies/invoice-extractor.yaml"
@@ -25,6 +26,8 @@ def changed(tmp_path, edit):
     lambda d: d.pop("owner"),
     lambda d: d.update(ownr="typo"),
     lambda d: d.update(approvers=[]),
+    lambda d: d.update(mask=["emial"]),
+    lambda d: d.update(spending_limit_usd=0),
     lambda d: d["checks"]["shadow"].pop("max_real_actions_by_copies"),
     lambda d: d["checks"]["shadow"].update(max_added_p95_latency_ms="150"),
     lambda d: d["checks"]["shadow"].update(max_added_p95_latency_ms=True),
@@ -111,3 +114,22 @@ def test_canary_is_steady_and_roll_back_is_total():
     assert chosen == [i for i in ids if traffic.uses_gateway(i)]
     traffic.roll_back()
     assert not any(traffic.uses_gateway(i) for i in ids)
+
+
+def test_summary_shows_finished_stopped_and_waiting(tmp_path):
+    done, stopped = load(SAMPLE), load("policies/public-summarizer.yaml")
+    text = summarize([done, stopped], tmp_path).read_text()
+    assert text.count("Not started") == 2
+    crossing = Crossing(done, tmp_path)
+    for stage in STAGES:
+        crossing.decide(stage, [GOOD])
+    Crossing(stopped, tmp_path).decide("inventory", [BAD])
+    text = summarize([done, stopped], tmp_path).read_text()
+    assert "**1 of 2 apps have finished moving. 1 stopped" in text
+    assert "Move complete | 6 of 6" in text and "**Stopped at inventory** | 0 of 6" in text
+
+
+def test_summary_ignores_reports_from_an_older_policy(tmp_path):
+    Crossing(load(SAMPLE), tmp_path).decide("inventory", [GOOD])
+    newer = load(changed(tmp_path, lambda d: d.update(policy_version=2)))
+    assert "Not started" in summarize([newer], tmp_path).read_text()

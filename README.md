@@ -6,7 +6,13 @@ Several teams in your company call model providers directly. You want them on on
 
 GateProven gives each app a policy file and checks it at every stage of the move. Each stage ends in a short report with one answer: **CLEAR** or **NOT CLEAR**. An app that is not clear cannot start the next stage.
 
-> **Status: early version.** It runs one sample app in a lab with fake providers. It is not ready to manage real traffic.
+> **Status: early version.** It runs two sample apps in a lab with fake providers. It is not ready to manage real traffic.
+
+## Start here
+
+- **Deciding whether to adopt a gateway?** Read the [guide for leaders](docs/for-leaders.md). It has no code.
+- **Moving apps onto one?** Read on, then run the lab.
+- **Just looking?** Compare a [run where both apps finished](examples/healthy/summary.md) with a [run where both were stopped](examples/leaky-fallback/summary.md).
 
 ## Try it
 
@@ -16,17 +22,34 @@ You need Python 3.11 or later on Linux or macOS. No accounts or paid keys are ne
 ./run.sh
 ```
 
-This starts a real LiteLLM gateway on your machine and moves the sample app through all six stages, usually in one to two minutes. Then try a run with a planted fault:
+This starts a real LiteLLM gateway on your machine and moves both sample apps onto it. It usually takes two to three minutes. Reports are saved in `out/`, starting with `summary.md`.
 
-```sh
-./run.sh --scenario slow-gateway      # the gateway adds a delay
-./run.sh --scenario leaky-fallback    # the gateway may fall back to an unapproved provider
-./run.sh --scenario unsafe-copies     # copied requests can write real records
-```
+The two apps share the gateway but not the rules:
 
-Each of these is stopped at the shadow stage, before any user is moved. Reports are saved in `out/`.
+| | `invoice-extractor` | `public-summarizer` |
+| --- | --- | --- |
+| Work | Reads internal invoices | Summarizes published articles |
+| Approved providers | A, and A's second region | B, then A |
+| Masked before sending | Email addresses and phone numbers | Email addresses |
+| Added delay allowed | 150 ms | 400 ms |
+| Spending limit | $1,200 | $300 |
 
-**No time to run it?** Read a [run that was stopped](examples/leaky-fallback-shadow.md), a [run that passed](examples/healthy/3-shadow.md) and the [policy](policies/invoice-extractor.yaml) behind both.
+The rules are in [`policies/`](policies/). A provider that one app may use is forbidden to the other.
+
+### Break it on purpose
+
+Each of these plants one fault in the gateway or the lab. Both apps should be stopped at the shadow stage, before any user is moved.
+
+| Command | Fault |
+| --- | --- |
+| `./run.sh --scenario slow-gateway` | One request in ten is held up |
+| `./run.sh --scenario leaky-fallback` | Requests can fall back to an unapproved provider |
+| `./run.sh --scenario unsafe-copies` | Copied requests can take real actions |
+| `./run.sh --scenario retry-storm` | Providers that are down are tried twice as often |
+| `./run.sh --scenario no-spending-limit` | Spending limits are ignored |
+| `./run.sh --scenario unmasked-data` | Personal details are sent as they are |
+
+Add `--app invoice-extractor` to run one app.
 
 ## The six stages
 
@@ -34,23 +57,23 @@ Each of these is stopped at the shadow stage, before any user is moved. Reports 
 | --- | --- | --- |
 | 1. Inventory | Record the app's owner, models and limits | The policy is complete and approved |
 | 2. Baseline | Measure the direct path, then replay synthetic requests through the gateway | Both meet the policy |
-| 3. Shadow | Copy requests to the gateway; users still get the direct answer | The gateway is close enough, and copies did nothing real |
+| 3. Shadow | Copy requests to the gateway and run the failure tests; users still get the direct answer | The gateway is close enough, and every failure test passes |
 | 4. Canary | Send about 10% of requests through the gateway | Limits still hold |
-| 5. Cutover | Stop the gateway to rehearse the way back, then send everyone through it | The rehearsal worked and limits hold |
+| 5. Cutover | Cut the app off from the gateway to rehearse the way back, then send everyone through it | The rehearsal worked and limits hold |
 | 6. Retire | Revoke the old direct key | The provider rejects the old key and sees no direct calls |
 
 The model stays the same throughout. Changing models is a separate decision, made after the move, so that a failure has one likely cause instead of two.
 
 ## Why you can trust the checks
 
-- **They look for evidence outside the gateway.** Forbidden calls are counted in the provider's own log. Real actions are counted in the ledger itself.
+- **They look for evidence outside the gateway.** Forbidden calls and leaked details are counted in the providers' own logs. Real actions are counted where they happen.
 - **A missing measurement fails.** So does a test that never reached its target.
 - **Checks cannot be quietly removed.** A policy with a missing or misspelled check is refused.
 - **Changing the policy starts the app again** from the first stage.
 
 ## Who it is for
 
-**Mainly platform engineers** moving several teams onto a shared gateway. The reports are also written for the security, finance and delivery leads who approve each move.
+**Engineers** who have to move several teams onto a shared gateway, and **leaders** who have to decide whether to adopt one and approve each move.
 
 You probably do not need this if you have one or two AI apps, one provider and no shared policy to enforce.
 
@@ -59,7 +82,9 @@ You probably do not need this if you have one or two AI apps, one provider and n
 - **It is not a gateway.** It works around an existing one, currently LiteLLM.
 - **It does not judge model quality.** The lab's provider is a simple script. It shows that the checks work, not that a model is good.
 - **It is not a compliance certificate.** CLEAR means the listed checks passed, and nothing more.
-- **It does not check everything in the policy yet.** Data class, region, logging and monthly spending are recorded but not checked. Every report says so.
+- **It does not check everything in the policy yet.** Data class, region, logging and what happens at the spending limit are recorded but not checked. Every report says so.
+- **Masking is not complete protection.** The lab masks ordinary email addresses and phone numbers. Details written in an unusual way still get through, and every shadow report shows how many.
+- **Spending limits are basic.** The lab keeps a running total in memory. It does not reset each month, and it restarts with the gateway.
 - **It trusts the approvals written in the policy file.** Protect that file with code review.
 - **It switches back by hand.** Nothing rolls back automatically yet.
 - **It does not test full load.** The lab sends a few requests at a time.
@@ -68,11 +93,12 @@ You probably do not need this if you have one or two AI apps, one provider and n
 
 | Path | Purpose |
 | --- | --- |
+| `docs/for-leaders.md` | Deciding whether to adopt a gateway, and what to ask for |
 | `policies/` | One policy file per app |
 | `gateproven/` | Policy rules, checks, stage order, reports and the traffic switch |
-| `lab/` | The sample app, fake providers and gateway setup |
+| `lab/` | The two sample apps, fake providers and gateway setup |
 | `examples/` | Reports from real lab runs |
-| `tests/` | `test_rules.py` takes a second; `test_lab.py` runs the gateway and takes a few minutes |
+| `tests/` | `test_rules.py` takes a second; `test_lab.py` runs the gateway and takes several minutes |
 
 Run the tests after `./run.sh` has set things up:
 
@@ -82,9 +108,9 @@ Run the tests after `./run.sh` has set things up:
 
 ## Next
 
-1. A second sample app with different rules
-2. More drills: retry storms, spending limits and missed personal data
-3. A short playbook for each stage, including when to stop
+1. Try it with people outside the project, both engineers and leaders
+2. A short playbook for each stage, including when to stop
+3. A guide to adding your own app
 4. A second gateway, to show the approach is not tied to LiteLLM
 
 ## Safety note

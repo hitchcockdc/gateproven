@@ -1,8 +1,10 @@
-# invoice-extractor: inventory
+# public-summarizer: inventory
 
 ## CLEAR to move to baseline
 
 All 2 checks passed.
+
+**Effect on users:** No users have been moved.
 
 > Lab run with fake providers. It tests the checks, not a real model or a real saving.
 
@@ -13,6 +15,6 @@ All 2 checks passed.
 
 **Way back:** nothing has moved.
 
-**In the policy but not checked yet:** data class, contains personal data, allowed regions, log prompts, log retention days, monthly limit usd, at monthly limit.
+**In the policy but not checked yet:** data class, allowed regions, log prompts, log retention days, spending limit period, at spending limit.
 
-_Policy version 1, file fingerprint `ced05596db47`. Owner: finance-platform._
+_Policy version 1, file fingerprint `1c0815487eef`. Owner: web-content._

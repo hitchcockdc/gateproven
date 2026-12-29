@@ -14,6 +14,17 @@ def _chance(*parts):
     return int(hashlib.sha256("|".join(parts).encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
 
 
+def _reply(prompt, mistake_rate):
+    """Pretend to be a model: read the labeled lines, and sometimes get one wrong."""
+    found = dict(re.findall(r"^(Supplier|Date|Total|Title|Place|Year): (.+)$", prompt, re.M))
+    for name in found:
+        if _chance("mistake", name, prompt) < mistake_rate:
+            found[name] = "unknown"
+    if "Title" in found:
+        return json.dumps({"summary": f"{found['Title']} opened in {found['Place']} in {found['Year']}."})
+    return json.dumps({name.lower(): value for name, value in found.items()})
+
+
 class FakeProvider:
     """Keeps its own call log, so checks need not trust the gateway's word."""
 
@@ -21,6 +32,8 @@ class FakeProvider:
         self.name, self.keys = name, set(keys)
         self.error_rate, self.mistake_rate = error_rate, mistake_rate
         self.down = False
+        self.recording = False
+        self.prompts = []           # filled only while recording
         self.calls = Counter()      # calls with a working key, by key
         self.rejected = Counter()   # calls with any other key, by key
         self.lock = threading.Lock()
@@ -46,31 +59,27 @@ class FakeProvider:
 
     def answer(self, authorization, body):
         key = authorization.removeprefix("Bearer ")
-        if key not in self.keys:
-            with self.lock:
-                self.rejected[key] += 1
-            return 401, {"error": {"message": "invalid key", "type": "authentication_error"}}
-        with self.lock:
-            self.calls[key] += 1
         prompt = body["messages"][-1]["content"]
-        time.sleep(0.04 + 0.04 * _chance("delay", prompt))
-        if self.down or _chance("error", self.name, prompt) < self.error_rate:
+        with self.lock:
+            if key not in self.keys:
+                self.rejected[key] += 1
+                return 401, {"error": {"message": "invalid key", "type": "authentication_error"}}
+            self.calls[key] += 1
+            if self.recording:
+                self.prompts.append(prompt)
+        # Contact details do not change the answer or its timing, so masking them is a fair comparison.
+        content = "\n".join(line for line in prompt.splitlines() if not line.startswith("Contact:"))
+        time.sleep(0.02 + 0.03 * _chance("delay", content))
+        if self.down or _chance("error", self.name, content) < self.error_rate:
             return 503, {"error": {"message": "provider unavailable", "type": "server_error"}}
-        found = {
-            "supplier": re.search(r"Supplier: (.+)", prompt).group(1),
-            "date": re.search(r"Date: (\S+)", prompt).group(1),
-            "total": re.search(r"Total: (\S+)", prompt).group(1),
-        }
-        for field in found:
-            if _chance("mistake", field, prompt) < self.mistake_rate:
-                found[field] = "0.00" if field == "total" else "unknown"
-        text = json.dumps(found)
+        text = _reply(content, self.mistake_rate)
+        tokens_in, tokens_out = len(prompt) // 4, len(text) // 4
         return 200, {
             "id": "fake", "object": "chat.completion", "created": 0, "model": body["model"],
             "choices": [{"index": 0, "finish_reason": "stop",
                          "message": {"role": "assistant", "content": text}}],
-            "usage": {"prompt_tokens": len(prompt) // 4, "completion_tokens": len(text) // 4,
-                      "total_tokens": len(prompt) // 4 + len(text) // 4},
+            "usage": {"prompt_tokens": tokens_in, "completion_tokens": tokens_out,
+                      "total_tokens": tokens_in + tokens_out},
         }
 
     def close(self):

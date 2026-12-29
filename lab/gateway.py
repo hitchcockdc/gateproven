@@ -1,5 +1,6 @@
 """Start and stop a real LiteLLM gateway in front of the fake providers."""
 
+import json
 import os
 import secrets
 import shutil
@@ -13,12 +14,15 @@ from pathlib import Path
 
 import yaml
 
+from .apps import PRICE_IN, PRICE_OUT
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
 class Gateway:
-    def __init__(self, folder, policy_path, app_key, provider_key, providers, primary,
-                 fallbacks, slow=False, leaky=False):
+    """One gateway shared by every app, as it would be in practice."""
+
+    def __init__(self, folder, policy_paths, keys, provider_key, providers, models, fallbacks, fault):
         self.folder = Path(folder).resolve()
         self.folder.mkdir(parents=True, exist_ok=True)
         with socket.socket() as sock:
@@ -27,28 +31,32 @@ class Gateway:
         self.url = f"http://127.0.0.1:{self.port}/v1"
         # LiteLLM loads plugins from the folder that holds its config.
         shutil.copy(ROOT / "lab" / "gateway_plugins.py", self.folder)
+        # Even one retry per provider doubles the load. More would only make the lab slower.
+        retries = 1 if fault == "retry-storm" else 0
         config = {
             "model_list": [
-                {"model_name": f"{provider.name}/model-large",
-                 "litellm_params": {"model": "openai/model-large", "api_base": provider.url,
-                                    "api_key": provider_key}}
-                for provider in providers
+                {"model_name": name,
+                 "litellm_params": {"model": "openai/" + name.split("/")[1], "api_key": provider_key,
+                                    "api_base": providers[name.split("/")[0]].url,
+                                    "input_cost_per_token": PRICE_IN / 1e6,
+                                    "output_cost_per_token": PRICE_OUT / 1e6}}
+                for name in models
             ],
-            # Shared by every app, so it includes a provider this app may not use.
-            "router_settings": {"fallbacks": [{primary: fallbacks}], "num_retries": 0,
-                                "disable_cooldowns": True},
-            "litellm_settings": {"telemetry": False, "num_retries": 0,
-                                 "callbacks": ["gateway_plugins.slow_step"] if slow else []},
+            # The lists cover every app's needs, so they name models that some apps may not use.
+            "router_settings": {"fallbacks": fallbacks, "num_retries": retries, "disable_cooldowns": True},
+            "litellm_settings": {"telemetry": False, "num_retries": retries,
+                                 "callbacks": ["gateway_plugins.policy_steps"]},
             "general_settings": {"custom_auth": "gateway_plugins.check_key",
                                  "custom_auth_run_common_checks": True,
-                                 "enforce_fallback_model_access": not leaky},
+                                 "enforce_fallback_model_access": fault != "leaky-fallback"},
         }
         self.config = self.folder / "config.yaml"
         self.config.write_text(yaml.safe_dump(config, sort_keys=False))
         # Only what the gateway needs: no keys from the machine running the lab.
         self.env = {
             "PATH": os.environ["PATH"], "HOME": str(self.folder), "PYTHONPATH": str(ROOT),
-            "LAB_POLICY": str(Path(policy_path).resolve()), "LAB_APP_KEY": app_key,
+            "LAB_POLICIES": json.dumps([str(Path(path).resolve()) for path in policy_paths]),
+            "LAB_KEYS": json.dumps(keys), "LAB_FAULT": fault,
             "LITELLM_LOCAL_MODEL_COST_MAP": "True", "NO_PROXY": "127.0.0.1", "LITELLM_LOG": "ERROR",
             "LITELLM_MASTER_KEY": "sk-" + secrets.token_hex(32),
         }

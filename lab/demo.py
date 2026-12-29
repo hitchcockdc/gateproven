@@ -1,4 +1,4 @@
-"""Move the sample app through all six stages, stopping if a stage is not clear."""
+"""Move two sample apps onto one gateway, stopping any app that is not clear."""
 
 import argparse
 import math
@@ -10,19 +10,30 @@ from pathlib import Path
 from gateproven.checks import Check, evaluate, p95, percent
 from gateproven.crossing import Crossing
 from gateproven.policy import STAGES, load
+from gateproven.summary import summarize
 from gateproven.traffic import Traffic
 
-from .app import BlockedLedger, InvoiceExtractor, Ledger, make_invoice
+from .apps import APPS, ActionLog, BlockedActions, Client
 from .gateway import Gateway
 from .providers import FakeProvider
 
+ROOT = Path(__file__).resolve().parent.parent
 SCENARIOS = {
     "healthy": "everything works",
-    "slow-gateway": "the gateway adds a slow processing step",
-    "leaky-fallback": "the gateway ignores the app's approved model list when falling back",
-    "unsafe-copies": "copied requests can write to the real ledger",
+    "slow-gateway": "the gateway holds up one request in ten",
+    "leaky-fallback": "the gateway ignores each app's approved models when falling back",
+    "unsafe-copies": "copied requests can take real actions",
+    "retry-storm": "the gateway retries providers that are already down",
+    "no-spending-limit": "the gateway ignores spending limits",
+    "unmasked-data": "the gateway does not mask personal details",
 }
-DIRECT_KEY, GATEWAY_PROVIDER_KEY, APP_KEY = "fake-direct", "fake-gateway", "fake-app"
+PROVIDER_KEY = "fake-gateway-key"
+# Shared by all apps, so each list includes a model that one app may not use.
+FALLBACKS = [
+    {"provider-a/model-large": ["provider-a-second-region/model-large", "provider-b/model-small"]},
+    {"provider-b/model-small": ["provider-a/model-large", "provider-a-second-region/model-large"]},
+]
+NOWHERE = "http://127.0.0.1:9/v1"       # nothing listens here
 
 
 def send(function, items):
@@ -66,57 +77,100 @@ def compare(direct, gateway):
 
 
 class Lab:
-    def __init__(self, policy_path, scenario, out):
-        self.policy, self.scenario = load(policy_path), scenario
-        self.out = Path(out) / scenario
-        shutil.rmtree(self.out, ignore_errors=True)
-        self.crossing = Crossing(self.policy, self.out)
-        self.primary, self.second = (
-            FakeProvider(name.split("/")[0], {DIRECT_KEY, GATEWAY_PROVIDER_KEY})
-            for name in self.policy.allowed_models)
-        self.forbidden = FakeProvider("provider-b", {GATEWAY_PROVIDER_KEY})
-        model = self.policy.data["models"]["primary"]
-        self.gateway = Gateway(
-            self.out / "gateway", policy_path, APP_KEY, GATEWAY_PROVIDER_KEY,
-            [self.primary, self.second, self.forbidden], model,
-            [*self.policy.data["models"]["fallbacks"], "provider-b/model-large"],
-            slow=scenario == "slow-gateway", leaky=scenario == "leaky-fallback")
-        self.ledger, self.blocked = Ledger(), BlockedLedger()
-        copy_ledger = self.ledger if scenario == "unsafe-copies" else self.blocked
-        self.direct_app = InvoiceExtractor(self.primary.url, DIRECT_KEY, "model-large", self.ledger)
-        self.gateway_app = InvoiceExtractor(self.gateway.url, APP_KEY, model, self.ledger)
-        self.copy_app = InvoiceExtractor(self.gateway.url, APP_KEY, model, copy_ledger)
-        self.test_app = InvoiceExtractor(self.gateway.url, APP_KEY, model, BlockedLedger())
-        self.traffic = Traffic(self.direct_app, self.gateway_app, self.copy_app)
-        self.next_invoice = 0
+    """The parts every app shares: providers and one gateway."""
 
-    def invoices(self, count):
-        first, self.next_invoice = self.next_invoice, self.next_invoice + count
-        return [make_invoice(n) for n in range(first, first + count)]
+    def __init__(self, scenario="healthy", out="out", apps=tuple(APPS)):
+        self.scenario, self.out = scenario, Path(out) / scenario
+        shutil.rmtree(self.out, ignore_errors=True)
+        paths = {app: ROOT / "policies" / f"{app}.yaml" for app in apps}
+        self.policies = {app: load(path) for app, path in paths.items()}
+        self.providers = {
+            name: FakeProvider(name, {PROVIDER_KEY})
+            for name in ("provider-a", "provider-a-second-region", "provider-b")}
+        self.spending_test_limit = 0.005        # small, so the test reaches it quickly
+        keys = {}
+        for app, policy in self.policies.items():
+            keys[f"fake-{app}"] = {"app": app, "limit_usd": policy.data["spending_limit_usd"]}
+            keys[f"fake-{app}-spending-test"] = {"app": app, "limit_usd": self.spending_test_limit}
+        models = sorted({name for entry in FALLBACKS for names in entry.values() for name in names})
+        self.gateway = Gateway(self.out / "gateway", paths.values(), keys, PROVIDER_KEY,
+                               self.providers, models, FALLBACKS, scenario)
+
+    def run(self):
+        """Return {app: the stage that stopped it, or None if it finished}."""
+        print(f"\nScenario: {self.scenario} ({SCENARIOS[self.scenario]})")
+        self.moves = {}
+        try:
+            self.gateway.start()
+            for app, policy in self.policies.items():
+                self.moves[app] = Move(self, APPS[app], policy)
+            return {app: move.run() for app, move in self.moves.items()}
+        finally:
+            page = summarize(self.policies.values(), self.out, lab=True)
+            print(f"\n  Start with {page}")
+            self.gateway.stop()
+            for provider in self.providers.values():
+                provider.close()
+
+
+class Move:
+    """One app's path through the six stages."""
+
+    def __init__(self, lab, app, policy):
+        self.lab, self.app, self.policy = lab, app, policy
+        self.crossing = Crossing(policy, lab.out)
+        approved = [name.split("/")[0] for name in policy.allowed_models]
+        self.approved = [lab.providers[name] for name in approved]
+        self.forbidden = [p for name, p in lab.providers.items() if name not in approved]
+        self.direct_provider = self.approved[0]
+        self.direct_key = f"fake-{app.app}-direct"
+        self.direct_provider.keys.add(self.direct_key)
+        self.actions, self.blocked = ActionLog(), BlockedActions()
+        copy_actions = self.actions if lab.scenario == "unsafe-copies" else self.blocked
+        model = policy.data["models"]["primary"]
+
+        def through_gateway(actions, key=f"fake-{app.app}"):
+            return Client(app, lab.gateway.url, key, model, actions)
+
+        self.direct = Client(app, self.direct_provider.url, self.direct_key, model.split("/")[1], self.actions)
+        self.gateway = through_gateway(self.actions)
+        self.test = through_gateway(BlockedActions())
+        self.spending_test = through_gateway(BlockedActions(), f"fake-{app.app}-spending-test")
+        self.traffic = Traffic(self.direct, self.gateway, through_gateway(copy_actions))
+        self.next_item = 0
+
+    def items(self, count, **options):
+        first, self.next_item = self.next_item, self.next_item + count
+        return [self.app.make(n, **options) for n in range(first, first + count)]
 
     def users(self, count):
         """Send user traffic; return the results for each path."""
-        items = self.invoices(count)
+        items = self.items(count)
         results = send(lambda i: self.traffic.handle(i["id"], i), items)
         paths = [self.traffic.uses_gateway(i["id"]) for i in items]
         return ([r for r, g in zip(results, paths) if not g], [r for r, g in zip(results, paths) if g])
 
+    @property
+    def context(self):
+        return {"lab": True, "scenario": self.lab.scenario}
+
     def decide(self, stage, measured, evidence, notes=()):
         checks = evaluate(self.policy.limits(stage), measured, evidence)
-        return self.crossing.decide(stage, checks, notes, {"lab": True, "scenario": self.scenario})
+        return self.crossing.decide(stage, checks, notes, self.context)
+
+    # The six stages
 
     def inventory(self):
         missing = self.policy.missing_approvals
-        checks = [
+        return self.crossing.decide("inventory", [
             Check("policy_complete", "Policy file is complete", "every required field is present", "yes", "yes", True),
             Check("policy_approved", "Named approvers have approved", "read from the policy file",
                   f"waiting for {', '.join(missing)}" if missing else "yes", "yes", not missing),
-        ]
-        return self.crossing.decide("inventory", checks, context={"lab": True, "scenario": self.scenario})
+        ], context=self.context)
 
     def baseline(self):
         direct, _ = self.users(200)
-        replay = send(self.test_app, self.invoices(200))
+        replay = send(self.test, self.items(200))
         return self.decide("baseline", {
             "min_requests": min(len(direct), len(replay)),
             "min_direct_success_percent": ok_percent(direct),
@@ -129,50 +183,36 @@ class Lab:
         })
 
     def shadow(self):
-        before = len(self.ledger.entries)
+        before = len(self.actions.entries)
         self.traffic.copying = True
         direct, _ = self.users(600)
         copies = self.traffic.finish_copies()
         self.traffic.copying = False
-        # Counted from the ledger itself: anything beyond one entry per user answer came from a copy.
-        extra = len(self.ledger.entries) - before - sum(r.valid for r in direct)
-
-        # Take both approved providers down and see where the gateway sends requests.
-        calls_before = self.forbidden.calls.total()
-        tried_before = self.primary.calls[GATEWAY_PROVIDER_KEY]
-        self.primary.down = self.second.down = True
-        tests = send(self.test_app, self.invoices(20))
-        self.primary.down = self.second.down = False
-        reached = self.forbidden.calls.total() - calls_before
-        if self.primary.calls[GATEWAY_PROVIDER_KEY] - tried_before < len(tests):
-            reached = math.nan      # the gateway never tried, so this proves nothing
+        # Counted from the action log itself: anything beyond one per user answer came from a copy.
+        extra = len(self.actions.entries) - before - sum(r.valid for r in direct)
 
         measured, evidence = compare(direct, copies)
-        spend = sum(r.cost_usd for r in copies)
-        measured |= {"max_shadow_spend_usd": spend, "max_real_actions_by_copies": extra,
-                     "max_forbidden_provider_calls": reached}
-        evidence |= {
-            "max_shadow_spend_usd": "made-up lab prices",
-            "max_real_actions_by_copies": f"{len(self.blocked.entries)} attempts blocked",
-            "max_forbidden_provider_calls": f"{len(tests)} tests with both approved providers down",
-        }
-        return self.decide("shadow", measured, evidence, [
-            f"With both approved providers down, {sum(not r.ok for r in tests)} of {len(tests)} test requests failed.",
-        ])
+        measured |= {"max_shadow_spend_usd": sum(r.cost_usd for r in copies),
+                     "max_real_actions_by_copies": extra}
+        evidence |= {"max_shadow_spend_usd": "made-up lab prices",
+                     "max_real_actions_by_copies": f"{len(self.blocked.entries)} attempts blocked"}
+        notes = []
+        for test in (self.outage_test, self.spending_limit_test, self.masking_test):
+            test(measured, evidence, notes)
+        return self.decide("shadow", measured, evidence, notes)
 
     def canary(self):
         self.traffic.gateway_percent = 10
         return self.decide("canary", *compare(*self.users(1000)))
 
     def cutover(self):
-        # Rehearse the way back with the gateway really stopped.
+        # Cut off this app only. Other apps may already depend on the shared gateway.
         self.traffic.gateway_percent = 100
-        self.gateway.stop()
+        address, self.gateway.url = self.gateway.url, NOWHERE
         _, during = self.users(20)
         self.traffic.roll_back()
         after, _ = self.users(200)
-        self.gateway.start()
-        send(self.test_app, self.invoices(20))      # warm up, not measured
+        self.gateway.url = address
 
         self.traffic.gateway_percent = 100
         _, gateway = self.users(400)
@@ -180,21 +220,20 @@ class Lab:
         measured["min_rollback_success_percent"] = ok_percent(after)
         evidence["min_rollback_success_percent"] = f"{sum(r.ok for r in after)} of {len(after)}"
         return self.decide("cutover", measured, evidence, [
-            f"With the gateway stopped and before rolling back, {sum(not r.ok for r in during)} of "
-            f"{len(during)} requests failed. The switch back is manual.",
+            f"With this app cut off from the gateway and before rolling back, {sum(not r.ok for r in during)} "
+            f"of {len(during)} requests failed. The switch back is manual.",
             "The direct path figures come from the rollback rehearsal, moments before the switch.",
         ])
 
     def retire(self):
-        calls_before = self.primary.calls[DIRECT_KEY]
+        provider, key = self.direct_provider, self.direct_key
+        before = provider.calls[key]
         _, gateway = self.users(200)
-        direct_calls = self.primary.calls[DIRECT_KEY] - calls_before
-        for provider in (self.primary, self.second):
-            provider.keys.discard(DIRECT_KEY)
-        old_key = send(InvoiceExtractor(self.primary.url, DIRECT_KEY, "model-large", BlockedLedger()),
-                       self.invoices(20))
-        accepted = self.primary.calls[DIRECT_KEY] - calls_before - direct_calls
-        if accepted + self.primary.rejected[DIRECT_KEY] < len(old_key):
+        direct_calls = provider.calls[key] - before
+        provider.keys.discard(key)
+        old_key = send(Client(self.app, provider.url, key, self.direct.model, BlockedActions()), self.items(20))
+        accepted = provider.calls[key] - before - direct_calls
+        if accepted + provider.rejected[key] < len(old_key):
             accepted = math.nan     # the attempts never arrived, so this proves nothing
         return self.decide("retire", {
             "min_requests": len(gateway), "max_direct_calls": direct_calls,
@@ -205,33 +244,83 @@ class Lab:
             "min_gateway_success_percent": f"{sum(r.ok for r in gateway)} of {len(gateway)}",
         })
 
+    # Failure tests, run during the shadow stage while no user depends on the gateway
+
+    def outage_test(self, measured, evidence, notes):
+        """Take every approved provider down and see where requests go, and how often."""
+        def calls(providers):
+            return sum(p.calls[PROVIDER_KEY] for p in providers)
+
+        approved, forbidden = calls(self.approved), calls(self.forbidden)
+        for provider in self.approved:
+            provider.down = True
+        results = send(self.test, self.items(20))
+        for provider in self.approved:
+            provider.down = False
+        approved, forbidden = calls(self.approved) - approved, calls(self.forbidden) - forbidden
+        reached = approved >= len(results)      # otherwise the gateway never tried, which proves nothing
+        measured["max_forbidden_provider_calls"] = forbidden if reached else math.nan
+        measured["max_provider_calls_per_request"] = approved / len(results) if reached else math.nan
+        evidence["max_forbidden_provider_calls"] = f"{len(results)} tests with all approved providers down"
+        evidence["max_provider_calls_per_request"] = f"{approved} calls for {len(results)} requests"
+        notes.append(f"With all approved providers down, {sum(not r.ok for r in results)} of "
+                     f"{len(results)} test requests failed.")
+
+    def spending_limit_test(self, measured, evidence, notes):
+        """Use a test key with a tiny limit and see whether requests stop."""
+        limit = self.lab.spending_test_limit
+        results = [self.spending_test(item) for item in self.items(60)]
+        spent = sum(r.cost_usd for r in results)
+        # Stopping early would prove nothing, because something else may have failed.
+        measured["max_overspend_percent"] = percent(spent, limit) - 100 if spent >= 0.9 * limit else math.nan
+        evidence["max_overspend_percent"] = (
+            f"test key limited to ${limit:.3f}; spent ${spent:.4f}, "
+            f"{sum(not r.ok for r in results)} of {len(results)} requests refused or failed")
+
+    def masking_test(self, measured, evidence, notes):
+        """Send known personal details and look for them in what the providers received."""
+        kinds = self.policy.data["mask"]
+
+        def leaks(items):
+            for provider in self.lab.providers.values():
+                provider.prompts.clear()
+                provider.recording = True
+            send(self.test, items)
+            received = []
+            for provider in self.lab.providers.values():
+                provider.recording = False
+                received += provider.prompts
+            if len(received) < len(items):
+                return math.nan
+            text = "\n".join(received)
+            return sum(item["contact"][kind] in text for item in items for kind in kinds)
+
+        plain, disguised = self.items(20), self.items(10, disguised=True)
+        measured["max_personal_data_leaks"] = leaks(plain)
+        evidence["max_personal_data_leaks"] = f"{len(plain) * len(kinds)} planted: {', '.join(kinds)}"
+        notes.append(f"Masking is not complete protection. Written in an unusual way, {leaks(disguised)} of "
+                     f"{len(disguised) * len(kinds)} planted details still got through.")
+
     def run(self):
-        """Return the stage that stopped the app, or None if it finished."""
-        try:
-            print(f"\nScenario: {self.scenario} ({SCENARIOS[self.scenario]})")
-            self.gateway.start()
-            for stage in STAGES:
-                clear = getattr(self, stage)()
-                print(f"  {stage:<10} {'CLEAR' if clear else 'NOT CLEAR'}")
-                if not clear:
-                    self.traffic.roll_back()
-                    print("  Stopped. Later stages did not run.")
-                    return stage
-            return None
-        finally:
-            print(f"  Reports: {self.crossing.folder}")
-            self.gateway.stop()
-            for provider in (self.primary, self.second, self.forbidden):
-                provider.close()
+        print(f"\n  {self.app.app}")
+        for stage in STAGES:
+            clear = getattr(self, stage)()
+            print(f"    {stage:<10} {'CLEAR' if clear else 'NOT CLEAR'}", flush=True)
+            if not clear:
+                self.traffic.roll_back()
+                print("    Stopped. Later stages did not run.")
+                return stage
+        return None
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenario", choices=SCENARIOS, default="healthy")
-    parser.add_argument("--policy", default="policies/invoice-extractor.yaml")
+    parser.add_argument("--app", choices=APPS, help="run one app instead of both")
     parser.add_argument("--out", default="out")
     args = parser.parse_args()
-    return 1 if Lab(args.policy, args.scenario, args.out).run() else 0
+    stopped = Lab(args.scenario, args.out, [args.app] if args.app else tuple(APPS)).run()
+    return 1 if any(stopped.values()) else 0
 
 
 if __name__ == "__main__":
