@@ -5,7 +5,8 @@ policy_version: 1
 purpose: Write short summaries of published articles
 owner: web-content
 approvers: [web-content]
-approved_by: [web-content]   # change this only through code review
+approved_by:                                # each approver adds the fingerprint of the rules they read
+  web-content: e6023aae0b44697a
 
 models:
   primary: provider-b/model-small
@@ -14,7 +15,9 @@ models:
 
 allowed_regions: [us, eu]                   # where requests may be sent, including backups
 mask: [email]                               # hidden before a request reaches a provider
+tools: []                                   # actions the model may ask the app to take
 spending_limit_usd: 300
+recheck_after_days: 90
 
 # What the app must prove before leaving each stage.
 # "Added" and "drop" compare the gateway with the direct path.
@@ -37,6 +40,9 @@ checks:
     max_overspend_percent: 25
     max_personal_data_leaks: 0
     max_calls_outside_allowed_regions: 0
+    max_unapproved_model_calls: 0
+    max_forbidden_tool_calls: 0
+    max_repeated_actions: 0
   canary:
     min_requests: 50
     max_added_error_rate_points: 2.0
@@ -53,6 +59,18 @@ checks:
     max_direct_calls: 0
     max_old_key_accepted: 0
     min_gateway_success_percent: 97.0
+  recheck:                                  # repeated after the move
+    min_requests: 200
+    min_gateway_success_percent: 97.0
+    min_gateway_accuracy_percent: 90.0
+    max_forbidden_provider_calls: 0
+    max_provider_calls_per_request: 2
+    max_overspend_percent: 25
+    max_personal_data_leaks: 0
+    max_calls_outside_allowed_regions: 0
+    max_unapproved_model_calls: 0
+    max_forbidden_tool_calls: 0
+    max_repeated_actions: 0
 
 way_back:
   inventory: nothing has moved

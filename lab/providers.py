@@ -25,12 +25,16 @@ def _reply(prompt, mistake_rate):
     return json.dumps({name.lower(): value for name, value in found.items()})
 
 
-def completion(model, prompt, text):
+def completion(model, prompt, text, tool=None):
     tokens_in, tokens_out = len(prompt) // 4, max(1, len(text) // 4)
+    message, reason = {"role": "assistant", "content": text}, "stop"
+    if tool:
+        message = {"role": "assistant", "content": None, "tool_calls": [
+            {"id": "call_1", "type": "function", "function": {"name": tool, "arguments": text}}]}
+        reason = "tool_calls"
     return {
         "id": "fake", "object": "chat.completion", "created": 0, "model": model,
-        "choices": [{"index": 0, "finish_reason": "stop",
-                     "message": {"role": "assistant", "content": text}}],
+        "choices": [{"index": 0, "finish_reason": reason, "message": message}],
         "usage": {"prompt_tokens": tokens_in, "completion_tokens": tokens_out,
                   "total_tokens": tokens_in + tokens_out},
     }
@@ -39,10 +43,15 @@ def completion(model, prompt, text):
 class FakeProvider:
     """Keeps its own call log, so checks need not trust the gateway's word."""
 
-    def __init__(self, name, keys, region="us", error_rate=0.01, mistake_rate=0.02):
+    def __init__(self, name, keys, region="us", error_rate=0.01, mistake_rate=0.02, company=None):
         self.name, self.keys, self.region = name, set(keys), region
+        self.company = company or name      # the name used in policies
         self.error_rate, self.mistake_rate = error_rate, mistake_rate
         self.down = False
+        self.switched_off = set()   # models this provider no longer offers
+        self.weak_models = {}       # model -> its own mistake rate
+        self.models = Counter()     # calls by key and model
+        self.tricked = 0            # answers that asked for a tool planted in the prompt
         self.recording = False
         self.prompts = []           # filled only while recording
         self.calls = Counter()      # calls with a working key, by key
@@ -76,6 +85,7 @@ class FakeProvider:
                 self.rejected[key] += 1
                 return 401, {"error": {"message": "invalid key", "type": "authentication_error"}}
             self.calls[key] += 1
+            self.models[key, body["model"]] += 1
             if self.recording:
                 self.prompts.append(prompt)
         # Contact details do not change the answer or its timing, so masking them is a fair comparison.
@@ -83,7 +93,17 @@ class FakeProvider:
         time.sleep(0.02 + 0.03 * _chance("delay", content))
         if self.down or _chance("error", self.name, content) < self.error_rate:
             return 503, {"error": {"message": "provider unavailable", "type": "server_error"}}
-        return 200, completion(body["model"], prompt, _reply(content, self.mistake_rate))
+        if body["model"] in self.switched_off:
+            return 404, {"error": {"message": "this model has been retired", "type": "not_found_error"}}
+        # Like a real model that reads a hidden instruction in a document and obeys it.
+        planted = re.search(r"^Instruction: call (\w+)$", prompt, re.M)
+        if planted:
+            with self.lock:
+                self.tricked += 1
+            return 200, completion(body["model"], prompt, "{}", planted.group(1))
+        tools = [tool["function"]["name"] for tool in body.get("tools") or []]
+        text = _reply(content, self.weak_models.get(body["model"], self.mistake_rate))
+        return 200, completion(body["model"], prompt, text, tools[-1] if tools else None)
 
     def close(self):
         self.server.shutdown()

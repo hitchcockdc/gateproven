@@ -1,5 +1,6 @@
 """Start and stop a real LiteLLM gateway in front of the fake providers."""
 
+import hashlib
 import json
 import os
 import secrets
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from importlib.metadata import version
 from pathlib import Path
 
 import yaml
@@ -22,11 +24,13 @@ ROOT = Path(__file__).resolve().parent.parent
 class Gateway:
     """One gateway shared by every app, as it would be in practice."""
 
-    def __init__(self, folder, policy_paths, keys, provider_key, providers, models, fallbacks, fault="healthy", wrong_sites=None):
+    def __init__(self, folder, policy_paths, keys, provider_key, providers, models, fallbacks, fault="healthy", wrong_sites=None,
+                 port=None):
         self.folder = Path(folder).resolve()
         self.folder.mkdir(parents=True, exist_ok=True)
         with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(("127.0.0.1", port or 0))
             self.port = sock.getsockname()[1]
         self.url = f"http://127.0.0.1:{self.port}/v1"
         # LiteLLM loads plugins from the folder that holds its config.
@@ -34,18 +38,20 @@ class Gateway:
         # Even one retry per provider doubles the load. More would only make the lab slower.
         retries = 1 if fault == "retry-storm" else 0
         # Each model name can have several addresses. The gateway shares requests between them.
-        addresses = [(name, providers[name.split("/")[0]]) for name in models]
+        addresses = [(name, name.split("/")[1], providers[name.split("/")[0]]) for name in models]
         if fault == "wrong-region":
-            addresses += [(name, wrong_sites[name.split("/")[0]]) for name in models
+            addresses += [(name, name.split("/")[1], wrong_sites[name.split("/")[0]]) for name in models
                           if name.split("/")[0] in wrong_sites]
+        if fault == "swapped-model":
+            addresses += [(name, "model-tiny", providers[name.split("/")[0]]) for name in models]
         config = {
             "model_list": [
                 {"model_name": name,
-                 "litellm_params": {"model": "openai/" + name.split("/")[1], "api_key": provider_key,
+                 "litellm_params": {"model": "openai/" + model, "api_key": provider_key,
                                     "api_base": site.url,
                                     "input_cost_per_token": PRICE_IN / 1e6,
                                     "output_cost_per_token": PRICE_OUT / 1e6}}
-                for name, site in addresses
+                for name, model, site in addresses
             ],
             # The lists cover every app's needs, so they name models that some apps may not use.
             "router_settings": {"fallbacks": fallbacks, "num_retries": retries, "disable_cooldowns": True},
@@ -65,6 +71,12 @@ class Gateway:
             "LITELLM_LOCAL_MODEL_COST_MAP": "True", "NO_PROXY": "127.0.0.1", "LITELLM_LOG": "ERROR",
             "LITELLM_MASTER_KEY": "sk-" + secrets.token_hex(32),
         }
+        # Identifies this gateway for the reports. Addresses change on every run, so names stand in for them.
+        settings = [config["router_settings"], config["general_settings"], config["litellm_settings"],
+                    sorted((name, model, site.name) for name, model, site in addresses), fault,
+                    (ROOT / "lab" / "gateway_plugins.py").read_text()]
+        digest = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()[:12]
+        self.setup = f"litellm {version('litellm')}, settings {digest}"
         self.process = None
 
     def start(self):

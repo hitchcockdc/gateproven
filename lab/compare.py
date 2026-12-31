@@ -177,7 +177,7 @@ def run(spec, out, questions=None):
     # The test key gets its own policy. With no fallbacks, one model can never answer for another.
     policy = yaml.safe_load((ROOT / "policies" / "public-summarizer.yaml").read_text())
     routes = {name: f"{name}/{name}" for name in names}
-    policy |= {"app": "model-comparison", "mask": [], "models": {
+    policy |= {"app": "model-comparison", "mask": [], "approved_by": {}, "models": {
         "primary": routes[names[0]], "fallbacks": [routes[name] for name in names[1:]]}}
     policy_path = out / "test-key-policy.yaml"
     policy_path.write_text(yaml.safe_dump(policy, sort_keys=False))

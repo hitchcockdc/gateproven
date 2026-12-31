@@ -23,6 +23,11 @@ LABELS = {
     "max_direct_calls": ("Direct calls still being made", ""),
     "max_old_key_accepted": ("Times the old direct key was accepted", ""),
     "min_gateway_success_percent": ("Gateway success", "%"),
+    "max_unapproved_model_calls": ("Calls for a model not approved", ""),
+    "max_forbidden_tool_calls": ("Forbidden tool calls that reached the app", ""),
+    "max_repeated_actions": ("Actions taken twice when a request was repeated", ""),
+    "min_gateway_accuracy_percent": ("Accuracy through the gateway, labeled data", "%"),
+    "max_missing_approvals": ("Approvals missing for these exact rules", ""),
     # Used when comparing models, not when moving an app.
     "min_accuracy_percent": ("Right topic", "%"),
     "min_urgent_found_percent": ("Urgent questions sent to the urgent team", "%"),
@@ -40,6 +45,8 @@ class Check:
     result: str
     limit: str
     passed: bool
+    value: float | None = None
+    threshold: float | None = None
 
     as_dict = asdict
 
@@ -53,6 +60,17 @@ def _show(value, unit, signed=False):
     return "0" + unit if text in ("+0", "-0", "0") else text + unit
 
 
+def _usable(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def meets(name, value, limit):
+    """The one place that decides whether a measurement is good enough."""
+    if not _usable(value) or not _usable(limit):
+        return False
+    return value >= limit if name.startswith("min_") else value <= limit
+
+
 def evaluate(limits, measured, evidence=None):
     """Return one Check per limit. A missing or unusable measurement fails."""
     evidence = evidence or {}
@@ -60,18 +78,17 @@ def evaluate(limits, measured, evidence=None):
     for name, limit in limits.items():
         label, unit = LABELS[name]
         value = measured.get(name)
-        usable = (
-            isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-        )
+        usable = _usable(value)
         smallest = name.startswith("min_")
-        passed = usable and (value >= limit if smallest else value <= limit)
         results.append(Check(
             name=name,
             label=label,
             evidence=evidence.get(name, ""),
             result=_show(value, unit, signed="added" in name) if usable else "not measured",
             limit=("at least " if smallest else "at most ") + _show(limit, unit),
-            passed=passed,
+            passed=meets(name, value, limit),
+            value=value if usable else None,
+            threshold=limit,
         ))
     return results
 

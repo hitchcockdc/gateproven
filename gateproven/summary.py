@@ -1,54 +1,45 @@
 """One page across all apps, for the people who approve the moves."""
 
-import json
 from pathlib import Path
 
+from .crossing import record_path, standing
 from .policy import STAGES
+from .report import cell
 
 
-def summarize(policies, folder, lab=False):
-    rows, waiting = [], []
-    for policy in policies:
-        records = []
-        for number, stage in enumerate(STAGES, 1):
-            path = Path(folder) / policy.app / f"{number}-{stage}.json"
-            if path.exists():
-                record = json.loads(path.read_text())
-                if record["policy_digest"] == policy.digest:
-                    records.append((record, f"{policy.app}/{path.with_suffix('.md').name}"))
-        if not records:
-            rows.append((policy, "Not started", "", "No report yet"))
-            continue
-        record, link = records[-1]
-        stage = record["stage"]
-        failed = [check for check in record["checks"] if not check["passed"]]
-        if failed:
-            state = f"**Stopped at {stage}**"
-            waiting += [f"**{policy.app}** ({policy.data['owner']}): {check['label'].lower()} was "
-                        f"{check['result']}; the policy allows {check['limit']}." for check in failed]
-        elif stage == STAGES[-1]:
-            state = "Move complete"
-        else:
-            state = f"Clear to start {STAGES[STAGES.index(stage) + 1]}"
-        rows.append((policy, state, f"{STAGES.index(stage) + (not failed)} of {len(STAGES)}", f"[{stage}]({link})"))
-
-    done = sum(state == "Move complete" for _, state, _, _ in rows)
-    stopped = sum(state.startswith("**Stopped") for _, state, _, _ in rows)
+def summarize(policies, folder, setup, lab=False, now=None):
+    policies = list(policies)
+    standings = [standing(policy, folder, setup, now) for policy in policies]
+    done = sum(s.current and s.status == "Move complete" for s in standings)
+    stopped = sum(bool(s.stage) and not s.current for s in standings)
     lines = ["# Where each app stands", "",
-             f"**{done} of {len(rows)} apps have finished moving. {stopped} stopped by a failed check.**", ""]
+             f"**{done} of {len(policies)} apps have finished moving and are still CLEAR. {stopped} "
+             f"{'needs' if stopped == 1 else 'need'} attention.**", ""]
     if lab:
         lines += ["> Lab run with fake providers. It tests the checks, not a real model or a real saving.", ""]
     lines += ["| App | Owner | Status | Stages passed | Latest report |", "| --- | --- | --- | --- | --- |"]
-    lines += [f"| {policy.app} | {policy.data['owner']} | {state} | {passed} | {report} |"
-              for policy, state, passed, report in rows]
-    if waiting:
-        lines += ["", "## Needs attention", ""] + [f"- {item}" for item in waiting]
+    attention = []
+    for policy, now_at in zip(policies, standings):
+        status = now_at.status if now_at.current or not now_at.stage else f"**{now_at.status}**"
+        report = "No report yet"
+        if now_at.stage:
+            page = record_path("", policy.app, now_at.stage).with_suffix(".md").as_posix()
+            report = f"[{now_at.stage}]({page})"
+        lines.append(f"| {policy.app} | {cell(policy.data['owner'])} | {status} | "
+                     f"{now_at.stages_passed} of {len(STAGES)} | {report} |")
+        who = f"**{policy.app}** ({policy.data['owner']})"
+        attention += [f"{who}: {check['label'].lower()} was {check['result']}; the policy allows {check['limit']}."
+                      for check in now_at.failed]
+        if now_at.reason:
+            attention.append(f"{who}: its last result no longer counts, because {now_at.reason}. Test it again.")
+    if attention:
+        lines += ["", "## Needs attention", ""] + [f"- {item}" for item in attention]
     lines += ["", "## The rules differ by app", "",
-              "| App | Approved models | Allowed regions | Masked before sending | Spending limit |",
-              "| --- | --- | --- | --- | ---: |"]
-    lines += [f"| {p.app} | {', '.join(p.allowed_models)} "
-              f"| {', '.join(p.data['allowed_regions'])} | {', '.join(p.data['mask']) or 'nothing'} "
-              f"| ${p.data['spending_limit_usd']:,} |" for p in policies]
+              "| App | Approved models | Allowed regions | Approved tools | Masked before sending | Spending limit | "
+              "Recheck after |", "| --- | --- | --- | --- | --- | ---: | ---: |"]
+    lines += [f"| {p.app} | {', '.join(p.allowed_models)} | {', '.join(p.data['allowed_regions'])} "
+              f"| {', '.join(p.data['tools']) or 'none'} | {', '.join(p.data['mask']) or 'nothing'} "
+              f"| ${p.data['spending_limit_usd']:,} | {p.data['recheck_after_days']} days |" for p in policies]
     path = Path(folder) / "summary.md"
     path.write_text("\n".join(lines) + "\n")
     return path

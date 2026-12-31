@@ -5,7 +5,9 @@ policy_version: 1
 purpose: Pull supplier, date and total from internal invoices
 owner: finance-platform
 approvers: [security, finance-platform]
-approved_by: [security, finance-platform]   # change this only through code review
+approved_by:                                # each approver adds the fingerprint of the rules they read
+  security: 2ffba36d90be779b
+  finance-platform: 2ffba36d90be779b
 
 models:
   primary: provider-a/model-large
@@ -14,7 +16,9 @@ models:
 
 allowed_regions: [us]                       # where requests may be sent, including backups
 mask: [email, phone]                        # hidden before a request reaches a provider
+tools: []                                   # actions the model may ask the app to take
 spending_limit_usd: 1200
+recheck_after_days: 30
 
 # What the app must prove before leaving each stage.
 # "Added" and "drop" compare the gateway with the direct path.
@@ -37,6 +41,9 @@ checks:
     max_overspend_percent: 25
     max_personal_data_leaks: 0
     max_calls_outside_allowed_regions: 0
+    max_unapproved_model_calls: 0
+    max_forbidden_tool_calls: 0
+    max_repeated_actions: 0
   canary:
     min_requests: 50
     max_added_error_rate_points: 2.0
@@ -53,6 +60,18 @@ checks:
     max_direct_calls: 0
     max_old_key_accepted: 0
     min_gateway_success_percent: 97.0
+  recheck:                                  # repeated after the move
+    min_requests: 200
+    min_gateway_success_percent: 97.0
+    min_gateway_accuracy_percent: 95.0
+    max_forbidden_provider_calls: 0
+    max_provider_calls_per_request: 2
+    max_overspend_percent: 25
+    max_personal_data_leaks: 0
+    max_calls_outside_allowed_regions: 0
+    max_unapproved_model_calls: 0
+    max_forbidden_tool_calls: 0
+    max_repeated_actions: 0
 
 way_back:
   inventory: nothing has moved

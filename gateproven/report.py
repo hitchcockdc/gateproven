@@ -1,6 +1,6 @@
 """Turn a decision into a page someone can read in a minute."""
 
-from .policy import STAGES
+from .policy import RECHECK, STAGES
 
 ADVICE = {
     "min_requests": "Collect more requests before deciding.",
@@ -21,7 +21,12 @@ ADVICE = {
     "min_rollback_success_percent": "Fix the way back before sending everyone through the gateway.",
     "max_direct_calls": "Find what is still calling the provider directly.",
     "max_old_key_accepted": "Revoke the old direct key.",
-    "min_gateway_success_percent": "Restore direct access if users are affected, then fix the gateway.",
+    "min_gateway_success_percent": "Restore service first, then fix the gateway.",
+    "max_unapproved_model_calls": "Check which model the gateway really asks for behind each name. An approved name can hide a different model.",
+    "max_forbidden_tool_calls": "Do not let this app act on answers yet. The gateway passed on a tool call that the policy does not allow.",
+    "max_repeated_actions": "Give each action a unique ID, and have the system that performs it refuse the second one.",
+    "min_gateway_accuracy_percent": "Compare recent wrong answers with older ones. The provider may have changed the model.",
+    "max_missing_approvals": "Ask the approvers named above to read the current rules and add the fingerprint they approve.",
 }
 
 USERS = {
@@ -31,23 +36,31 @@ USERS = {
     "canary": "A small share of requests used the gateway.",
     "cutover": "All requests used the gateway, and the direct path was still available.",
     "retire": "All requests use the gateway.",
+    RECHECK: "All requests already use the gateway. The tests used separate keys.",
 }
+
+
+def cell(text):
+    """Keep a stray character from breaking the table."""
+    return " ".join(str(text).split()).replace("|", "\\|")
 
 
 def render(policy, record):
     stage, checks = record["stage"], record["checks"]
     clear = record["decision"] == "CLEAR"
     failed = [check for check in checks if not check["passed"]]
-    index = STAGES.index(stage)
+    index = STAGES.index(stage) if stage in STAGES else len(STAGES)
     after = STAGES[index + 1] if index + 1 < len(STAGES) else None
 
     lines = [f"# {policy.app}: {stage}", ""]
     if clear and after:
         lines += [f"## CLEAR to move to {after}", "", f"All {len(checks)} checks passed."]
+    elif clear and stage == RECHECK:
+        lines += ["## STILL CLEAR", "", f"All {len(checks)} checks passed."]
     elif clear:
         lines += ["## CLEAR: the move is complete", "", f"All {len(checks)} checks passed."]
     else:
-        target = f"move to {after}" if after else "finish the move"
+        target = f"move to {after}" if after else "keep running as it is" if stage == RECHECK else "finish the move"
         lines += [f"## NOT CLEAR to {target}", ""]
         lines.append(f"{len(failed)} of {len(checks)} checks failed:" if failed else "Nothing was checked.")
         lines.append("")
@@ -56,15 +69,18 @@ def render(policy, record):
             for check in failed
         ]
     lines += ["", f"**Effect on users:** {USERS[stage]}"]
+    if clear:
+        lines += ["", f"**Good until {record['expires_at'][:10]}**, or until the policy or the gateway changes, "
+                  "whichever comes first."]
     if record["context"].get("lab"):
         lines += ["", "> Lab run with fake providers. It tests the checks, not a real model or a real saving."]
 
     lines += ["", "| Check | Evidence | Result | Limit | Verdict |", "| --- | --- | ---: | ---: | :---: |"]
     for check in checks:
         mark = "" if check["passed"] else "**"
-        cells = [check["label"], check["evidence"], check["result"], check["limit"],
+        cells = [check["label"], cell(check["evidence"]), check["result"], check["limit"],
                  "Pass" if check["passed"] else "Fail"]
-        lines.append("| " + " | ".join(f"{mark}{cell}{mark}" if cell else "" for cell in cells) + " |")
+        lines.append("| " + " | ".join(f"{mark}{text}{mark}" if text else "" for text in cells) + " |")
 
     if failed:
         lines += ["", "## What to do next", ""]
@@ -72,14 +88,20 @@ def render(policy, record):
                   for n, check in enumerate(failed, 1)]
         lines.append(f"{len(failed) + 1}. Run this stage again. If a limit is wrong, change it in the "
                      "policy, have it approved and start from the first stage.")
-    if record["notes"]:
-        lines += ["", "## Also observed", ""] + [f"- {note}" for note in record["notes"]]
+    notes = list(record["notes"])
+    count = next((check["value"] for check in checks if check["name"] == "min_requests"), None)
+    if count:
+        notes.append(f"This is a sample. With {count:,} requests, a problem that affects fewer than about "
+                     f"1 request in {max(1, int(count // 3)):,} could easily go unseen.")
+    if notes:
+        lines += ["", "## Also observed", ""] + [f"- {note}" for note in notes]
 
-    lines += ["", f"**Way back:** {policy.data['way_back'][stage]}."]
+    if stage in STAGES:
+        lines += ["", f"**Way back:** {policy.data['way_back'][stage]}."]
     unchecked = policy.data["not_checked_yet"] or {}
     if unchecked:
         lines += ["", "**In the policy but not checked yet:** "
                   + ", ".join(name.replace("_", " ") for name in unchecked) + "."]
-    lines += ["", f"_Policy version {record['policy_version']}, file fingerprint `{record['policy_digest']}`. "
-              f"Owner: {policy.data['owner']}._", ""]
+    lines += ["", f"_Decided {record['decided_at'][:10]}. Policy version {record['policy_version']}, "
+              f"rules `{record['policy_digest']}`. Gateway `{record['setup']}`. Owner: {policy.data['owner']}._", ""]
     return "\n".join(lines)
