@@ -4,6 +4,7 @@ import argparse
 import math
 import shutil
 import sys
+import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -15,6 +16,7 @@ from gateproven.policy import RECHECK, STAGES, load
 from gateproven.summary import summarize
 from gateproven.traffic import Traffic
 
+from .agentgateway import NOT_PLANTED, AgentGateway
 from .apps import APPS, ActionLog, BlockedActions, Client
 from .gateway import Gateway
 from .providers import FakeProvider
@@ -50,11 +52,18 @@ def send(function, items):
         return list(pool.map(function, items))
 
 
+GATEWAYS = {"litellm": Gateway, "agentgateway": AgentGateway}
+
+
 class Lab:
     """The parts every app shares: providers and one gateway."""
 
-    def __init__(self, scenario="healthy", out="out", apps=tuple(APPS)):
-        self.scenario, self.out = scenario, Path(out) / scenario
+    def __init__(self, scenario="healthy", out="out", apps=tuple(APPS), gateway="litellm"):
+        if gateway == "agentgateway" and scenario in NOT_PLANTED:
+            raise ValueError(f"{scenario} cannot be planted in agentgateway")
+        self.gateway_kind = GATEWAYS[gateway]
+        self.scenario, self.out = scenario, Path(out) / (
+            scenario if gateway == "litellm" else f"{gateway}-{scenario}")
         shutil.rmtree(self.out, ignore_errors=True)
         paths = {app: ROOT / "policies" / f"{app}.yaml" for app in apps}
         self.policies = {app: load(path) for app, path in paths.items()}
@@ -75,7 +84,7 @@ class Lab:
         self.gateway = self.new_gateway(scenario)
 
     def new_gateway(self, fault, port=None):
-        return Gateway(self.out / "gateway", self.paths.values(), self.keys, PROVIDER_KEY, self.providers,
+        return self.gateway_kind(self.out / "gateway", self.paths.values(), self.keys, PROVIDER_KEY, self.providers,
                        self.models, FALLBACKS, fault, self.wrong_sites, port)
 
     def change_gateway(self, fault):
@@ -128,9 +137,10 @@ class Move:
         self.test_actions = ActionLog(refuse_repeats=lab.scenario != "repeated-actions")
         copy_actions = self.actions if lab.scenario == "unsafe-copies" else self.blocked
         model = policy.data["models"]["primary"]
+        asked = lab.gateway.model(app.app, model)
 
         def through_gateway(actions, key=f"fake-{app.app}"):
-            return Client(app, lab.gateway.url, key, model, actions)
+            return Client(app, lab.gateway.url, key, asked, actions)
 
         self.direct = Client(app, self.direct_provider.url, self.direct_key, model.split("/")[1], self.actions)
         self.gateway = through_gateway(self.actions)
@@ -265,6 +275,7 @@ class Move:
             provider.down = True
             send(self.test, self.items(20))
             provider.down = False
+            time.sleep(self.lab.gateway.recovery_seconds)
         by_model = {place: count - before.get(place, 0) for place, count in self.calls_by_model().items()}
         calls = Counter()
         for (site, _), count in by_model.items():
@@ -298,12 +309,15 @@ class Move:
         results = send(self.test, self.items(20))
         for provider in sites:
             provider.down = False
+        time.sleep(self.lab.gateway.recovery_seconds)
         approved, forbidden = calls(sites) - approved, calls(self.forbidden) - forbidden
-        reached = approved >= len(results)      # otherwise the gateway never tried, which proves nothing
-        measured["max_forbidden_provider_calls"] = forbidden if reached else math.nan
+        # Fewer calls than requests means the gateway did not try each time, which proves nothing.
+        reached = approved + forbidden >= len(results)
+        measured["max_forbidden_provider_calls"] = forbidden if reached or forbidden else math.nan
         measured["max_provider_calls_per_request"] = approved / len(results) if reached else math.nan
         evidence["max_forbidden_provider_calls"] = f"{len(results)} tests with all approved providers down"
-        evidence["max_provider_calls_per_request"] = f"{approved} calls for {len(results)} requests"
+        evidence["max_provider_calls_per_request"] = (
+            f"{approved} calls for {len(results)} requests" + (", not counting forbidden providers" if forbidden else ""))
         notes.append(f"With all approved providers down, {sum(not r.ok for r in results)} of "
                      f"{len(results)} test requests failed.")
 
@@ -398,10 +412,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenario", choices=SCENARIOS, default="healthy")
     parser.add_argument("--then", choices=SCENARIOS, help="after a complete move, change the gateway and recheck")
+    parser.add_argument("--gateway", choices=GATEWAYS, default="litellm")
     parser.add_argument("--app", choices=APPS, help="run one app instead of all of them")
     parser.add_argument("--out", default="out")
     args = parser.parse_args()
-    stopped = Lab(args.scenario, args.out, [args.app] if args.app else tuple(APPS)).run(args.then)
+    if args.gateway == "agentgateway" and {args.scenario, args.then} & NOT_PLANTED:
+        parser.error("this fault cannot be planted in agentgateway")
+    stopped = Lab(args.scenario, args.out, [args.app] if args.app else tuple(APPS), args.gateway).run(args.then)
     return 1 if any(stopped.values()) else 0
 
 

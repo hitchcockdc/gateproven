@@ -10,6 +10,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from importlib.metadata import version
 from pathlib import Path
@@ -22,7 +23,10 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class Gateway:
-    """One gateway shared by every app, as it would be in practice."""
+    """One LiteLLM gateway shared by every app, as it would be in practice."""
+
+    ready_path = "/health/liveliness"
+    recovery_seconds = 0        # how long a failed provider is set aside
 
     def __init__(self, folder, policy_paths, keys, provider_key, providers, models, fallbacks, fault="healthy", wrong_sites=None,
                  port=None):
@@ -93,19 +97,29 @@ class Gateway:
             self._choose_port()
         raise RuntimeError(f"the gateway did not start; see {self.folder / 'gateway.log'}")
 
+    def command(self):
+        return [str(Path(sys.executable).with_name("litellm")), "--config", str(self.config),
+                "--host", "127.0.0.1", "--port", str(self.port)]
+
+    def model(self, app, name):
+        """What an app asks this gateway for, to get the named model."""
+        return name
+
     def _launch(self):
-        command = [str(Path(sys.executable).with_name("litellm")), "--config", str(self.config),
-                   "--host", "127.0.0.1", "--port", str(self.port)]
         with open(self.folder / "gateway.log", "a") as log:
-            self.process = subprocess.Popen(command, env=self.env, cwd=self.folder, stdout=log,
+            self.process = subprocess.Popen(self.command(), env=self.env, cwd=self.folder, stdout=log,
                                             stderr=log, start_new_session=True)
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         for _ in range(240):
             if self.process.poll() is not None:
                 break
             try:
-                opener.open(f"http://127.0.0.1:{self.port}/health/liveliness", timeout=1)
+                opener.open(f"http://127.0.0.1:{self.port}{self.ready_path}", timeout=1)
                 return True
+            except urllib.error.HTTPError as error:     # it is up, and asking for a key
+                if error.code < 500:
+                    return True
+                time.sleep(0.25)
             except OSError:
                 time.sleep(0.25)
         return False

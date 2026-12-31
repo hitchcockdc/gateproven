@@ -14,3 +14,7 @@
 - Never include real customer data, real keys or an employer's details, even in an issue.
 - Say what a check does not prove, as well as what it does.
 - Use plain words. A leader without a technical background should be able to read any report.
+
+## License of contributions
+
+By contributing, you agree that your code is shared under [Apache-2.0](LICENSE) and your changes to the guides under [CC BY 4.0](docs/LICENSE).

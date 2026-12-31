@@ -2,6 +2,7 @@
 # Set up an isolated environment, then run the lab.
 #   ./run.sh                        move the sample apps
 #   ./run.sh --scenario NAME        plant a fault first
+#   ./run.sh --gateway agentgateway use the second gateway
 #   ./run.sh recheck                move them, change the gateway, then check again
 #   ./run.sh retire-model           find who depends on a model, and test its replacement
 #   ./run.sh compare                compare models on real questions

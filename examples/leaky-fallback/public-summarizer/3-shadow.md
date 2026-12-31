@@ -15,13 +15,13 @@
 | Approvals missing for these exact rules | web-content | 0 | at most 0 | Pass |
 | Requests measured | direct 600, gateway 600 | 600 | at least 500 | Pass |
 | Added error rate | direct 8 of 600 failed, gateway 0 of 600 | -1.33 points | at most 0.5 points | Pass |
-| Added 95th percentile latency | direct 84 ms, gateway 133 ms | +49.27 ms | at most 400 ms | Pass |
+| Added 95th percentile latency | direct 80 ms, gateway 152 ms | +72.27 ms | at most 400 ms | Pass |
 | Valid output, successful gateway requests | 600 of 600 | 100% | at least 97% | Pass |
 | Accuracy drop, labeled data | direct 98.20%, gateway 98.22% | -0.02 points | at most 3 points | Pass |
 | Cost of copied requests | made-up lab prices | 0.22 USD | at most 25 USD | Pass |
 | Real actions by copied requests | 600 attempts blocked | 0 | at most 0 | Pass |
 | **Calls that reached a forbidden provider** | **20 tests with all approved providers down** | **20** | **at most 0** | **Fail** |
-| Provider calls per request during an outage | 40 calls for 20 requests | 2 | at most 2 | Pass |
+| Provider calls per request during an outage | 40 calls for 20 requests, not counting forbidden providers | 2 | at most 2 | Pass |
 | Spending past the limit | test key limited to $0.005; spent $0.0051, 46 of 60 requests refused or failed | 2.24% | at most 25% | Pass |
 | Personal details that reached a provider | 20 planted: email | 0 | at most 0 | Pass |
 | Calls that reached a region not allowed | 668 calls, including backups; allowed: us, eu | 0 | at most 0 | Pass |

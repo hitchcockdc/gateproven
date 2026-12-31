@@ -58,6 +58,16 @@ Each of these plants one fault in the gateway or the lab. Every app should be st
 
 Add `--app invoice-extractor` to run one app.
 
+### Try a second gateway
+
+The checks are not tied to one product. This runs the same apps, policies and tests on [agentgateway](https://github.com/agentgateway/agentgateway), a Linux Foundation project:
+
+```sh
+./run.sh --gateway agentgateway
+```
+
+The first run downloads about 100 MB from its GitHub release and checks it against a recorded hash. It works with every fault above except `slow-gateway`. The [comparison of the two gateways](docs/comparing-gateways.md) shows what each one enforced here, and what needed extra code.
+
 ## The six stages
 
 | Stage | What happens | Clear when |
@@ -118,7 +128,7 @@ You probably do not need this if you have one or two AI apps, one provider and n
 
 ## What it does not do
 
-- **It is not a gateway.** It works around an existing one, currently LiteLLM.
+- **It is not a gateway.** It works around an existing one, LiteLLM by default, or agentgateway.
 - **It does not judge commercial models.** The move is tested with scripted providers, and the comparison uses three small models. Neither says anything about a model you would buy.
 - **It is not a compliance certificate.** CLEAR means the listed checks passed, and nothing more. The leaders' reference explains [what a CLEAR result does not tell you](docs/leaders-reference.md#what-a-clear-result-does-not-tell-you).
 - **It does not check everything in the policy yet.** Data class, logging and what happens at the spending limit are recorded but not checked. Every report says so.
@@ -131,6 +141,12 @@ You probably do not need this if you have one or two AI apps, one provider and n
 - **It does not notice a model that changes behind the same name.** Only a recheck can show that.
 - **It does not test full load.** The lab sends a few requests at a time.
 
+## Related projects
+
+[CutoverProof](https://github.com/karthik-men0n/CutoverProof) answers a neighboring question: can traffic move from Claude to open-weight models on Fireworks? It replays recorded requests and compares the answers with fixed rules. GateProven keeps the model the same and tests the gateway in between: who can call what, where requests go in an outage, and whether you can get back. If you plan to change both, move to the gateway first, then change the model.
+
+The two share some ideas, such as shadow traffic and fingerprinted evidence. No code or text was taken from it.
+
 ## What is in here
 
 | Path | Purpose |
@@ -138,6 +154,7 @@ You probably do not need this if you have one or two AI apps, one provider and n
 | `docs/for-leaders.md` | Two-page brief: whether to adopt a gateway, and what to ask for |
 | `docs/leaders-reference.md` | The same decisions in full, with what is at stake |
 | `docs/comparing-models.md` | Choosing between models, with examples |
+| `docs/comparing-gateways.md` | What LiteLLM and agentgateway each enforced in the lab |
 | `docs/playbook.md` | What to do at each stage, when to stop and how to go back |
 | `docs/adding-an-app.md` | Trying your own app in the lab, then using the checks on a real one |
 | `docs/templates.md` | Blank forms for sign-off, exceptions and model approval |
@@ -158,15 +175,14 @@ To work with your own reports, see the commands in [adding an app](docs/adding-a
 
 ## Next
 
-1. A second gateway, to show the approach is not tied to LiteLLM
-2. Reading gateway and provider logs directly, without converting them first
-3. Agents that take several steps
+1. Reading gateway and provider logs directly, without converting them first
+2. Agents that take several steps
 
 Found a way to get a wrong CLEAR? That is the most useful thing you can report. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Safety note
 
-LiteLLM is pinned to 1.115.0 and every package is checked against a recorded hash, because [two LiteLLM releases were compromised in March 2026](https://docs.litellm.ai/blog/security-update-march-2026). The lab uses only fake keys and does not pass your own keys to the gateway.
+LiteLLM is pinned to 1.115.0 and every package is checked against a recorded hash, because [two LiteLLM releases were compromised in March 2026](https://docs.litellm.ai/blog/security-update-march-2026). The lab uses only fake keys and does not pass your own keys to the gateway. agentgateway is pinned to 1.9.0, and a download that does not match its recorded hash is refused.
 
 ## Credit and license
 
@@ -174,4 +190,9 @@ This project was prompted by a social media comment about designing a shared LLM
 
 The customer questions in `examples/data/banking77/` are from PolyAI, under [CC BY 4.0](examples/data/banking77/README.md).
 
-No license has been chosen yet for the rest.
+Everything else is free to use, change and share, including at work:
+
+- **Code** is under [Apache-2.0](LICENSE). That covers the policies, settings, tests and the code samples in the guides.
+- **Guides and example reports** are under [CC BY 4.0](docs/LICENSE): this README, everything in `docs/` and the reports in `examples/`. Please credit GateProven and say what you changed.
+
+LiteLLM and agentgateway are separate projects with their own licenses. They are downloaded when you run the lab and are not included here.

@@ -20,3 +20,4 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: ./run.sh test tests/test_rules.py tests/test_pack.py tests/test_measure.py
       - run: ./run.sh --app refund-agent
+      - run: ./run.sh --app refund-agent --gateway agentgateway
