@@ -24,7 +24,7 @@ Owner: finance-platform. Both models answered the same 200 labeled requests, thr
 | Accuracy drop, labeled data | old 97.83%, new 98.67% | -0.83 points | at most 1 points | Pass |
 | Calls that reached a region not allowed | the new model's own log: 202 calls, in us | 0 | at most 0 | Pass |
 
-**Next:** Add `model-next` to the policy and have it approved. The [model approval form](https://github.com/hitchcockdc/gateproven/blob/main/docs/templates.md#model-approval) helps.
+**Next:** Add `model-next` to the policy and have it approved. The [model approval form](https://github.com/hitchcockdc/hitchcock-ai-gateproven/blob/main/docs/templates.md#model-approval) helps.
 
 ## public-summarizer
 
@@ -38,7 +38,7 @@ Owner: web-content. Both models answered the same 200 labeled requests, through 
 | Accuracy drop, labeled data | old 97.83%, new 98.67% | -0.83 points | at most 3 points | Pass |
 | Calls that reached a region not allowed | the new model's own log: 200 calls, in us | 0 | at most 0 | Pass |
 
-**Next:** Add `model-next` to the policy and have it approved. The [model approval form](https://github.com/hitchcockdc/gateproven/blob/main/docs/templates.md#model-approval) helps.
+**Next:** Add `model-next` to the policy and have it approved. The [model approval form](https://github.com/hitchcockdc/hitchcock-ai-gateproven/blob/main/docs/templates.md#model-approval) helps.
 
 ## refund-agent
 
@@ -52,7 +52,7 @@ Owner: customer-support. Both models answered the same 200 labeled requests, thr
 | Accuracy drop, labeled data | old 97.67%, new 99.17% | -1.5 points | at most 1 points | Pass |
 | Calls that reached a region not allowed | the new model's own log: 202 calls, in us | 0 | at most 0 | Pass |
 
-**Next:** Add `model-next` to the policy and have it approved. The [model approval form](https://github.com/hitchcockdc/gateproven/blob/main/docs/templates.md#model-approval) helps.
+**Next:** Add `model-next` to the policy and have it approved. The [model approval form](https://github.com/hitchcockdc/hitchcock-ai-gateproven/blob/main/docs/templates.md#model-approval) helps.
 
 ## What this does not show
 

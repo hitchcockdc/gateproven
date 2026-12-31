@@ -91,7 +91,7 @@ def render(old, new, rows, safe):
             step = "Remove the old model from the policy, have the new version approved, then run a recheck."
         else:
             step = f"Add `{new}` to the policy and have it approved. The [model approval form]" \
-                   "(https://github.com/hitchcockdc/gateproven/blob/main/docs/templates.md#model-approval) helps."
+                   "(https://github.com/hitchcockdc/hitchcock-ai-gateproven/blob/main/docs/templates.md#model-approval) helps."
         lines += ["", f"**Next:** {step}"]
     lines += ["", "## What this does not show", "",
               "- Apps without a policy, and calls that go around the gateway. The provider's usage records show those.",

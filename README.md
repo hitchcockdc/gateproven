@@ -1,5 +1,7 @@
 # Hitchcock AI GateProven
 
+[![Tests](https://github.com/hitchcockdc/hitchcock-ai-gateproven/actions/workflows/tests.yml/badge.svg)](https://github.com/hitchcockdc/hitchcock-ai-gateproven/actions/workflows/tests.yml)
+
 **Move AI apps onto a shared LLM gateway, and prove each step is safe before you take it.**
 
 Several teams in your company call model providers directly. You want them on one shared gateway. Choosing a gateway is the easier part. The harder part is moving live apps without breaking them, leaking data or losing a way back.
