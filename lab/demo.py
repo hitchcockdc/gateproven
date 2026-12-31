@@ -8,8 +8,9 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from gateproven.checks import p95, percent
+from gateproven.checks import percent
 from gateproven.crossing import Crossing, standing
+from gateproven.measure import accuracy, compare, ok_percent
 from gateproven.policy import RECHECK, STAGES, load
 from gateproven.summary import summarize
 from gateproven.traffic import Traffic
@@ -47,39 +48,6 @@ def send(function, items):
     # which would make this a load test instead.
     with ThreadPoolExecutor(max_workers=4) as pool:
         return list(pool.map(function, items))
-
-
-def ok_percent(results):
-    return percent(sum(r.ok for r in results), len(results))
-
-
-def accuracy(results):
-    done = [r for r in results if r.ok]
-    return percent(sum(r.correct for r in done), sum(r.facts for r in done))
-
-
-def compare(direct, gateway):
-    """Measurements shared by the shadow, canary and cutover stages."""
-    done = [r for r in gateway if r.ok]
-    slow_direct = p95([r.latency_ms for r in direct if r.ok])
-    slow_gateway = p95([r.latency_ms for r in done])
-    failed = [sum(not r.ok for r in group) for group in (direct, gateway)]
-    measured = {
-        "min_requests": min(len(direct), len(gateway)),
-        "max_added_error_rate_points": percent(failed[1], len(gateway)) - percent(failed[0], len(direct)),
-        "max_added_p95_latency_ms": slow_gateway - slow_direct,
-        "min_valid_output_percent": percent(sum(r.valid for r in done), len(done)),
-        "max_accuracy_drop_points": accuracy(direct) - accuracy(gateway),
-    }
-    evidence = {
-        "min_requests": f"direct {len(direct)}, gateway {len(gateway)}",
-        "max_added_error_rate_points":
-            f"direct {failed[0]} of {len(direct)} failed, gateway {failed[1]} of {len(gateway)}",
-        "max_added_p95_latency_ms": f"direct {slow_direct:,.0f} ms, gateway {slow_gateway:,.0f} ms",
-        "min_valid_output_percent": f"{sum(r.valid for r in done)} of {len(done)}",
-        "max_accuracy_drop_points": f"direct {accuracy(direct):.2f}%, gateway {accuracy(gateway):.2f}%",
-    }
-    return measured, evidence
 
 
 class Lab:

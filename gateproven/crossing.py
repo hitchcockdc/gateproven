@@ -99,6 +99,9 @@ class Crossing:
     def _record(self, stage):
         return record_path(self.root, self.policy.app, stage)
 
+    def report(self, stage):
+        return self._record(stage).with_suffix(".md")
+
     def require_previous(self, stage):
         index = ORDER.index(stage)
         if index == 0:

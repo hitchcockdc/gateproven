@@ -28,11 +28,8 @@ class Gateway:
                  port=None):
         self.folder = Path(folder).resolve()
         self.folder.mkdir(parents=True, exist_ok=True)
-        with socket.socket() as sock:
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            sock.bind(("127.0.0.1", port or 0))
-            self.port = sock.getsockname()[1]
-        self.url = f"http://127.0.0.1:{self.port}/v1"
+        self.fixed_port = port
+        self._choose_port()
         # LiteLLM loads plugins from the folder that holds its config.
         shutil.copy(ROOT / "lab" / "gateway_plugins.py", self.folder)
         # Even one retry per provider doubles the load. More would only make the lab slower.
@@ -69,6 +66,7 @@ class Gateway:
             "LAB_POLICIES": json.dumps([str(Path(path).resolve()) for path in policy_paths]),
             "LAB_KEYS": json.dumps(keys), "LAB_FAULT": fault,
             "LITELLM_LOCAL_MODEL_COST_MAP": "True", "NO_PROXY": "127.0.0.1", "LITELLM_LOG": "ERROR",
+            "LITELLM_OFFLINE_MODE": "true", "DISABLE_ADMIN_UI": "true",
             "LITELLM_MASTER_KEY": "sk-" + secrets.token_hex(32),
         }
         # Identifies this gateway for the reports. Addresses change on every run, so names stand in for them.
@@ -79,7 +77,23 @@ class Gateway:
         self.setup = f"litellm {version('litellm')}, settings {digest}"
         self.process = None
 
+    def _choose_port(self):
+        with socket.socket() as sock:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(("127.0.0.1", self.fixed_port or 0))
+            self.port = sock.getsockname()[1]
+        self.url = f"http://127.0.0.1:{self.port}/v1"
+
     def start(self):
+        """Start and wait until ready. Another program can take the port first, so try more than once."""
+        for _ in range(3):
+            if self._launch():
+                return
+            self.stop()
+            self._choose_port()
+        raise RuntimeError(f"the gateway did not start; see {self.folder / 'gateway.log'}")
+
+    def _launch(self):
         command = [str(Path(sys.executable).with_name("litellm")), "--config", str(self.config),
                    "--host", "127.0.0.1", "--port", str(self.port)]
         with open(self.folder / "gateway.log", "a") as log:
@@ -91,11 +105,10 @@ class Gateway:
                 break
             try:
                 opener.open(f"http://127.0.0.1:{self.port}/health/liveliness", timeout=1)
-                return
+                return True
             except OSError:
                 time.sleep(0.25)
-        self.stop()
-        raise RuntimeError(f"the gateway did not start; see {self.folder / 'gateway.log'}")
+        return False
 
     def stop(self):
         if self.process and self.process.poll() is None:
