@@ -204,8 +204,8 @@ Each app passes through six stages. The risk to users rises as you go, and so sh
 
 Ask for the summary page, not a status meeting. Here are two real examples from the lab:
 
-- [Both apps finished](../examples/healthy/summary.md)
-- [Both apps stopped](../examples/leaky-fallback/summary.md), because the gateway sent requests to a provider they were not approved to use
+- [Every app finished](../examples/healthy/summary.md)
+- [Every app stopped](../examples/leaky-fallback/summary.md), because the gateway sent requests to a provider they were not approved to use
 
 When an app is NOT CLEAR, there are three reasonable responses:
 
@@ -269,7 +269,7 @@ The danger is reading more into it. A green result can end a conversation that s
 
 ### Things change after the test
 
-**What is not proven:** a report describes one moment. Providers update their models, teams change their apps and the gateway gets new versions. GateProven does not watch an app after its move is complete.
+**What is not proven:** a report describes one moment. Providers update their models, teams change their apps and the gateway gets new versions. A CLEAR does expire, after a number of days you choose, and it is withdrawn if the policy or the gateway changes. But GateProven does not watch an app day to day, and it cannot see a provider change a model without telling you.
 
 **What is at stake:** you could rely on a result that stopped being true months ago, and find out from a customer.
 

@@ -29,7 +29,7 @@ policy_version: 1
 purpose: Read merchant, currency, amount and category from expense receipts
 owner: finance-platform
 approvers: [security, finance-platform]
-approved_by: [security, finance-platform]   # change this only through code review
+approved_by: {}                             # filled in by the approvers, in step 2
 
 models:
   primary: provider-a/model-large
@@ -38,13 +38,15 @@ models:
 
 allowed_regions: [us]                       # where requests may be sent, including backups
 mask: [email, phone]                        # hidden before a request reaches a provider
+tools: []                                   # actions the model may ask the app to take
 spending_limit_usd: 500
+recheck_after_days: 30
 
 ```
 
 Then read the rest of the file and change what does not fit:
 
-- **`checks`:** the limit for each check. Every check must stay. Agree on the limits before you see any results.
+- **`checks`:** the limit for each check. Every check must stay. Agree on the limits before you see any results. Some must stay at 0, such as forbidden provider calls.
 - **`way_back`:** what someone would do to undo each stage.
 - **`not_checked_yet`:** rules you want on record. The report lists them as unchecked.
 
@@ -58,7 +60,25 @@ The lab has three made-up providers:
 
 If a policy has a missing or misspelled field, the lab refuses to start and says which one.
 
-### Step 2. Describe the work
+### Step 2. Have the rules approved
+
+Each approver reads the policy, then you print its fingerprint:
+
+```sh
+.venv/bin/python -m gateproven fingerprint policies/expense-checker.yaml
+```
+
+Replace the `approved_by` line with each approver's name and the fingerprint they approved:
+
+```text
+approved_by:
+  security: 0123456789abcdef
+  finance-platform: 0123456789abcdef
+```
+
+**Changing any rule changes the fingerprint, so the old approvals stop counting.** Changing a comment does not. The fingerprint does not prove who typed it, so protect the `policies/` folder with code review.
+
+### Step 3. Describe the work
 
 In `lab/apps.py`, add this class just above the line that starts with `APPS =`:
 
@@ -97,17 +117,19 @@ What each part is for:
 - **`contact`** holds the planted personal details for the masking test. Keep them on a line that starts with `Contact:`, because that is the only line the lab masks.
 - **`score`** decides whether an answer is usable and how much of it is right. Be strict about usable, because only usable answers trigger the real action.
 
+If your app lets the model use tools, copy `RefundAgent` instead, and list the tools in the policy.
+
 The fake providers can only copy lines written as `Name: value`, where the name is a single word. They cannot summarize or reason. That is enough to test the move, but it says nothing about how well a real model does the work.
 
-### Step 3. Add it to the list
+### Step 4. Add it to the list
 
 In the `APPS =` line, add your class:
 
 ```python
-APPS = {app.app: app for app in (InvoiceExtractor, PublicSummarizer, ExpenseChecker)}
+APPS = {app.app: app for app in (InvoiceExtractor, PublicSummarizer, RefundAgent, ExpenseChecker)}
 ```
 
-### Step 4. Run it
+### Step 5. Run it
 
 ```sh
 ./run.sh --app expense-checker
@@ -122,35 +144,46 @@ Finish by reading `out/healthy/expense-checker/3-shadow.md` with the people who 
 
 > GateProven is an early version. It does not connect to your apps, gateway or logs, and it has not been used on live traffic. Treat this part as a starting point for your own engineers, and review the code as you would any other.
 
-You can reuse the policy rules, the checks, the stage order and the reports. You supply the measurements:
+You supply two files, and one command turns them into a decision and a report.
 
-```python
-from gateproven.checks import Check, evaluate
-from gateproven.crossing import Crossing
-from gateproven.policy import load
+**1. A request log,** with one row for each request:
 
-policy = load("policies/invoice-extractor.yaml")
-crossing = Crossing(policy, "reports")      # keeps the reports, and the order of the stages
-
-missing = policy.missing_approvals
-crossing.decide("inventory", [
-    Check("policy_approved", "Named approvers have approved", "read from the policy file",
-          ", ".join(missing) or "yes", "yes", not missing)])
-
-# These numbers come from your own logs and tests.
-measured = {
-    "min_requests": 1840,
-    "min_direct_success_percent": 99.2,
-    "min_direct_accuracy_percent": 96.5,
-    "min_replay_success_percent": 99.0,
-}
-evidence = {"min_requests": "app log, December 1 to 7"}
-
-clear = crossing.decide("baseline", evaluate(policy.limits("baseline"), measured, evidence))
-print("CLEAR" if clear else "NOT CLEAR")
+```csv
+path,ok,latency_ms,valid,correct,facts
+direct,true,412,true,3,3
+gateway,true,455,true,3,3
+gateway,false,5000,false,,
 ```
 
-If a measurement is missing, that check fails. Leave out what you did not measure. **Never put in a zero to make a check pass.**
+- `path` is `direct` or `gateway`. At the baseline stage, `gateway` means the made-up requests.
+- `ok` says whether the request succeeded, and `valid` whether the app could use the answer.
+- `correct` and `facts` are for requests someone has checked: how many facts were right, out of how many. Leave both empty for the rest.
+
+A row with a mistake stops the command. It is never skipped.
+
+**2. Test results** that a log cannot show. Each one needs its evidence:
+
+```yaml
+max_real_actions_by_copies:
+  value: 0
+  evidence: ledger export, December 8, no entries from the copy account
+max_forbidden_provider_calls:
+  value: 0
+  evidence: usage page of the unapproved provider, December 8
+```
+
+Then decide one stage at a time:
+
+```sh
+.venv/bin/python -m gateproven decide --policy policies/invoice-extractor.yaml \
+    --stage inventory --reports reports --setup "litellm 1.115.0, config 4f2a"
+.venv/bin/python -m gateproven decide --policy policies/invoice-extractor.yaml \
+    --stage baseline --reports reports --setup "litellm 1.115.0, config 4f2a" --log requests.csv
+```
+
+`--setup` identifies the gateway: its version, and something that changes when its settings change, such as the commit of its configuration. If you leave it the same after a change, GateProven cannot know that the old results no longer count.
+
+If a measurement is missing, that check fails. **Never put in a zero to make a check pass.**
 
 ### Where the measurements come from
 
@@ -162,6 +195,8 @@ If a measurement is missing, that check fails. Leave out what you did not measur
 | Forbidden providers and regions | The provider's usage records or billing | Trusting the gateway's own report |
 | Personal details that got through | Planted details, sent to a test address you control | Searching real customer requests, which spreads the data further |
 | Spending past the limit | The provider's bill for a test key with a small limit | Reading the gateway's running total |
+| Forbidden tool calls | The app's own record of the tools it was asked to use | Testing only the tools the app offers. A model can ask for others |
+| Repeated actions | The system where the action lands, after sending the same request twice | Assuming that a retry is harmless |
 | Old key still accepted | A real call with the old key after it is revoked | Checking only that the key is gone from the settings |
 
 The pattern is the same each time: **get the evidence from somewhere other than the thing you are testing.**
@@ -171,6 +206,27 @@ The pattern is the same each time: **get the evidence from somewhere other than 
 `gateproven/traffic.py` shows how to copy requests, send a steady share through the gateway and switch back. It keeps its settings in memory, inside one process. A real app needs those settings in one shared place that someone can change quickly, at night, without a release.
 
 Give copied requests a version of your app that cannot act. Do not rely on a setting that tells the normal version to hold back.
+
+### After the move
+
+A CLEAR lasts for the number of days in `recheck_after_days`, and ends early if the policy or the gateway changes. Run this every day, for example from a scheduled build. It exits with an error if any app's CLEAR no longer counts:
+
+```sh
+.venv/bin/python -m gateproven status --reports reports --setup "litellm 1.115.0, config 4f2a"
+```
+
+To put a CLEAR back, run the failure tests again and decide the `recheck` stage.
+
+### When someone asks for evidence
+
+This bundles the policies, reports, approvals and exceptions into one file, and prints its fingerprint. Exceptions are optional. Each one is a small file, described in the [templates](templates.md#exception-request).
+
+```sh
+.venv/bin/python -m gateproven pack --reports reports --setup "litellm 1.115.0, config 4f2a" --out evidence.zip
+.venv/bin/python -m gateproven check-pack evidence.zip
+```
+
+Send the fingerprint separately from the file, so the other person can tell whether it was replaced. A pack supports an audit. It does not show that you meet a law or standard.
 
 ### Before you use real data
 

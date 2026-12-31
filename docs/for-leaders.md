@@ -44,7 +44,7 @@ Move one app first, then a second with different rules, then decide whether to c
 
 When an app is NOT CLEAR, fix it, change the limit openly, or leave the app where it is. Going ahead anyway teaches every team that the checks are optional.
 
-See a [run where both apps finished](../examples/healthy/summary.md) and a [run where both were stopped](../examples/leaky-fallback/summary.md). [More on each stage](leaders-reference.md#how-to-move-without-betting-everything).
+See a [run where every app finished](../examples/healthy/summary.md) and a [run where every app was stopped](../examples/leaky-fallback/summary.md). [More on each stage](leaders-reference.md#how-to-move-without-betting-everything).
 
 ## What a CLEAR result does not tell you
 
@@ -61,6 +61,13 @@ CLEAR means the app passed the listed checks, within the limits you approved, at
 ## What you can do afterward
 
 With a gateway in place, you can send the same real questions to several models and choose with evidence. In our example, the cheapest of three small models missed about one urgent customer question in seven. Treat this as a separate decision, after the move. [See the examples](comparing-models.md).
+
+Two more things to ask for:
+
+- **A recheck.** A CLEAR expires, and is withdrawn when the rules or the gateway change. Ask when each app was last checked.
+- **A retirement drill.** Providers switch old models off. In our lab, two of three apps would have stopped completely, because their backup was the same model in another region. [See the report](../examples/retire-model/report.md).
+
+If a model can take actions, such as issuing refunds, ask which actions it is allowed to take, and what stops it from doing one twice.
 
 ## When to stop
 

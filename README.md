@@ -6,47 +6,51 @@ Several teams in your company call model providers directly. You want them on on
 
 GateProven gives each app a policy file and checks it at every stage of the move. Each stage ends in a short report with one answer: **CLEAR** or **NOT CLEAR**. An app that is not clear cannot start the next stage.
 
-> **Status: early version.** It runs two sample apps in a lab with fake providers. It is not ready to manage real traffic.
+> **Status: early version.** It runs three sample apps in a lab with fake providers, and it can turn your own logs and test results into decisions. It does not manage real traffic, and no one has used it in production yet.
 
 ## Start here
 
 - **Deciding whether to adopt a gateway?** Read the [two-page brief for leaders](docs/for-leaders.md). It has no code. The [full reference](docs/leaders-reference.md) goes deeper.
 - **Moving apps onto one?** Read on, run the lab, then use the [playbook](docs/playbook.md) for each stage. To try your own app, see [adding an app](docs/adding-an-app.md).
 - **Choosing between models?** See [comparing models on real work](docs/comparing-models.md), with an example that uses real customer questions.
-- **Just looking?** Compare a [run where both apps finished](examples/healthy/summary.md) with a [run where both were stopped](examples/leaky-fallback/summary.md).
+- **Just looking?** Compare a [run where every app finished](examples/healthy/summary.md) with a [run where every app was stopped](examples/leaky-fallback/summary.md).
 
 ## Try it
 
-You need Python 3.11 or later on Linux or macOS. No accounts or paid keys are needed. The first run downloads about 150 packages.
+You need Python 3.11, 3.12 or 3.13 on Linux or macOS. On Windows, use WSL. No accounts or paid keys are needed. The first run downloads about 150 packages.
 
 ```sh
 ./run.sh
 ```
 
-This starts a real LiteLLM gateway on your machine and moves both sample apps onto it. It usually takes two to three minutes. Reports are saved in `out/`, starting with `summary.md`.
+This starts a real LiteLLM gateway on your machine and moves three sample apps onto it. It usually takes three to four minutes. Reports are saved in `out/`, starting with `summary.md`.
 
-The two apps share the gateway but not the rules:
+The apps share the gateway but not the rules:
 
-| | `invoice-extractor` | `public-summarizer` |
-| --- | --- | --- |
-| Work | Reads internal invoices | Summarizes published articles |
-| Approved providers | A, and A's second region | B, then A |
-| Allowed regions | US | US and EU |
-| Masked before sending | Email addresses and phone numbers | Email addresses |
-| Added delay allowed | 150 ms | 400 ms |
-| Spending limit | $1,200 | $300 |
+| | `invoice-extractor` | `public-summarizer` | `refund-agent` |
+| --- | --- | --- | --- |
+| Work | Reads internal invoices | Summarizes published articles | Asks a payment system to issue refunds |
+| Approved providers | A, and A's second region | B, then A | A, and A's second region |
+| Allowed regions | US | US and EU | US |
+| Tools the model may use | None | None | `issue_refund` only |
+| Masked before sending | Email addresses and phone numbers | Email addresses | Email addresses and phone numbers |
+| Added delay allowed | 150 ms | 400 ms | 150 ms |
+| CLEAR lasts for | 30 days | 90 days | 14 days |
 
-The rules are in [`policies/`](policies/). A provider that one app may use is forbidden to the other.
+The rules are in [`policies/`](policies/). A provider that one app may use can be forbidden to another.
 
 ### Break it on purpose
 
-Each of these plants one fault in the gateway or the lab. Both apps should be stopped at the shadow stage, before any user is moved.
+Each of these plants one fault in the gateway or the lab. Every app should be stopped at the shadow stage, before any user is moved.
 
 | Command | Fault |
 | --- | --- |
 | `./run.sh --scenario slow-gateway` | One request in ten is held up |
 | `./run.sh --scenario leaky-fallback` | Requests can fall back to an unapproved provider |
 | `./run.sh --scenario wrong-region` | An approved model name also points to a region no app may use |
+| `./run.sh --scenario swapped-model` | An approved model name also points to a model nobody approved |
+| `./run.sh --scenario open-tools` | A hidden instruction can make the model use a forbidden tool |
+| `./run.sh --scenario repeated-actions` | A repeated request takes its action twice |
 | `./run.sh --scenario unsafe-copies` | Copied requests can take real actions |
 | `./run.sh --scenario retry-storm` | Providers that are down are tried twice as often |
 | `./run.sh --scenario no-spending-limit` | Spending limits are ignored |
@@ -67,6 +71,22 @@ Add `--app invoice-extractor` to run one app.
 
 The model stays the same throughout. Changing models is a separate decision, made after the move, so that a failure has one likely cause instead of two.
 
+## After the move
+
+**A CLEAR does not last forever.** It expires, and it is withdrawn when the policy or the gateway changes. This moves every app, changes the gateway, and shows the recheck catching the new fault:
+
+```sh
+./run.sh recheck
+```
+
+**Models get switched off.** This finds the apps that depend on a model, shows what breaks if you do nothing, and tests a replacement against each app's own limits:
+
+```sh
+./run.sh retire-model
+```
+
+In the lab, two of the three apps stop completely, because their backup is the same model in another region. Read the [report](examples/retire-model/report.md).
+
 ## Compare models on real questions
 
 After the move, the gateway makes it easier to try other models. This sends 3,080 real customer questions to each of three small models and reports which are worth a live trial:
@@ -82,7 +102,13 @@ It takes about four minutes and needs no keys. The models are real but small, an
 - **They look for evidence outside the gateway.** Forbidden calls, regions and leaked details are counted in the providers' own logs. Real actions are counted where they happen.
 - **A missing measurement fails.** So does a test that never reached its target.
 - **Checks cannot be quietly removed.** A policy with a missing or misspelled check is refused.
-- **Changing the policy starts the app again** from the first stage.
+- **Some limits cannot be loosened.** A policy that allows even one forbidden provider call, leaked detail or repeated action is refused.
+- **An approval covers only the rules that were read.** Changing any rule cancels it.
+- **The word CLEAR is never trusted.** Each stage works the previous result out again from its measurements. Editing the word, or deleting a failed check, does not help.
+- **Changing the policy or the gateway starts the app again.** So does letting a CLEAR expire.
+- **A test that crashes leaves no old CLEAR behind.**
+
+We tried to trick an earlier version into a false CLEAR and found nine ways that worked. Each is now a test in [`tests/test_rules.py`](tests/test_rules.py). One limit remains: someone who can edit the measurements can still invent them. Keep reports and policies where changes are recorded and reviewed.
 
 ## Who it is for
 
@@ -99,8 +125,10 @@ You probably do not need this if you have one or two AI apps, one provider and n
 - **The region check has limits.** It shows which region each request arrived in, at the shadow stage. It cannot show where a provider then processes or stores the data.
 - **Masking is not complete protection.** The lab masks ordinary email addresses and phone numbers. Details written in an unusual way still get through, and every shadow report shows how many.
 - **Spending limits are basic.** The lab keeps a running total in memory. It does not reset each month, and it restarts with the gateway.
-- **It trusts the approvals written in the policy file.** Protect that file with code review.
+- **It cannot prove who approved a policy.** Anyone who can edit the file can type a name. Protect it with code review.
 - **It switches back by hand.** Nothing rolls back automatically yet.
+- **The tool check looks at names, not amounts.** It stops an agent from using a forbidden tool. It cannot tell that an approved refund is too large. The sample agent takes one step at a time, and streamed answers are refused.
+- **It does not notice a model that changes behind the same name.** Only a recheck can show that.
 - **It does not test full load.** The lab sends a few requests at a time.
 
 ## What is in here
@@ -115,21 +143,26 @@ You probably do not need this if you have one or two AI apps, one provider and n
 | `docs/templates.md` | Blank forms for sign-off, exceptions and model approval |
 | `comparisons/` | Settings for a model comparison |
 | `policies/` | One policy file per app |
-| `gateproven/` | Policy rules, checks, stage order, reports and the traffic switch |
-| `lab/` | The two sample apps, fake providers and gateway setup |
+| `gateproven/` | Policy rules, checks, stage order, reports, evidence packs and the traffic switch |
+| `lab/` | The three sample apps, fake providers and gateway setup |
 | `examples/` | Reports from real lab runs, and the public test questions |
-| `tests/` | `test_rules.py` takes a second, `test_compare.py` under a minute, `test_guides.py` about two minutes, and `test_lab.py` several |
+| `tests/` | Everything above, including following the written guide step by step |
 
-Run the tests after `./run.sh` has set things up:
+To work with your own reports, see the commands in [adding an app](docs/adding-an-app.md#part-2-use-the-checks-on-a-real-app) or run `.venv/bin/python -m gateproven --help`.
+
+`./run.sh test` runs every test. The gateway tests take about 15 minutes. For the quick ones:
 
 ```sh
-.venv/bin/python -m pytest tests/test_rules.py
+./run.sh test tests/test_rules.py tests/test_pack.py tests/test_measure.py
 ```
 
 ## Next
 
-1. Try it with people outside the project, both engineers and leaders
-2. A second gateway, to show the approach is not tied to LiteLLM
+1. A second gateway, to show the approach is not tied to LiteLLM
+2. Reading gateway and provider logs directly, without converting them first
+3. Agents that take several steps
+
+Found a way to get a wrong CLEAR? That is the most useful thing you can report. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Safety note
 

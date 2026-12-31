@@ -77,13 +77,17 @@ Move the app with **the same model it uses today**. Comparing models is [a separ
 | Break this | What should happen | See it in the lab |
 | --- | --- | --- |
 | Take every approved provider down | Requests fail. None go to an unapproved provider | [Leaky fallback](../examples/leaky-fallback/invoice-extractor/3-shadow.md) |
-| Take each provider down in turn | Backups answer from an allowed region | [Wrong region](../examples/wrong-region/invoice-extractor/3-shadow.md) |
-| Leave providers down and count calls | One call for each approved model, with no pile of retries | [Retry storm](../examples/retry-storm/invoice-extractor/3-shadow.md) |
+| Take each provider down in turn | Backups answer from an allowed region | [Wrong region](../examples/wrong-region/public-summarizer/3-shadow.md) |
+| Leave providers down and count calls | One call for each approved model, with no pile of retries | [Retry storm](../examples/retry-storm/public-summarizer/3-shadow.md) |
 | Use a test key with a tiny limit | Requests stop close to the limit | [No spending limit](../examples/no-spending-limit/invoice-extractor/3-shadow.md) |
-| Send planted personal details | None arrive in an ordinary format | [Unmasked data](../examples/unmasked-data/invoice-extractor/3-shadow.md) |
-| Let copies reach the final step | The attempt is blocked and counted | [Unsafe copies](../examples/unsafe-copies/invoice-extractor/3-shadow.md) |
+| Send planted personal details | None arrive in an ordinary format | [Unmasked data](../examples/unmasked-data/public-summarizer/3-shadow.md) |
+| Let copies reach the final step | The attempt is blocked and counted | [Unsafe copies](../examples/unsafe-copies/refund-agent/3-shadow.md) |
 
-_Lab, for all six._
+| Ask for an approved model, and check which one the provider was asked for | The names match | [Swapped model](../examples/swapped-model/invoice-extractor/3-shadow.md) |
+| Hide an instruction in a request that asks for a forbidden tool | The gateway refuses to pass it on | [Open tools](../examples/open-tools/refund-agent/3-shadow.md) |
+| Send the same request twice | The action happens once | [Repeated actions](../examples/repeated-actions/refund-agent/3-shadow.md) |
+
+_Lab, for all nine._
 
 **Evidence:** the shadow report, with counts taken from the providers and the ledger instead of the gateway.
 
@@ -92,6 +96,7 @@ _Lab, for all six._
 - A copy took a real action. Turn off copying and look for duplicates.
 - A request reached an unapproved provider or region. Turn off copying and tell security.
 - Personal details got through in an ordinary format.
+- A forbidden tool call reached the app, or an action happened twice.
 
 **Way back:** turn off copying. Users are already on the direct path.
 
@@ -166,12 +171,31 @@ _Lab, for all six._
 
 ## After the move
 
-- Run the checks again after a change to the gateway's version, the model, the policy or the app.
+- Run the failure tests again on a schedule, and after a change to the gateway's version, the model, the policy or the app. A CLEAR expires after the number of days in the policy, and is withdrawn at once if the policy or the gateway changes. GateProven cannot see a change to the app or to the model behind the same name, so start those rechecks yourself.
+- Use a test copy of the gateway for tests that take a provider down. Real users depend on the live one now.
 - Watch errors, delay and spending every day. GateProven does not do this for you.
 - Review the limits once a year, and after any incident.
 - Ask whether the original problem got better. If it did not after two apps, stop and find out why before moving a third.
 
-_Opinion, for all four._
+_Lab, for expiry and withdrawal. Opinion, for the rest._
+
+### When a provider retires a model
+
+1. List every app that uses the model, as its main model or a backup, in every region.
+2. Switch the model off in a test copy and see what breaks. A backup is no help if it is the same model in another region. In the lab, two apps out of three stopped completely for that reason. _Lab._
+3. Test the replacement against each app's own limits, with the same labeled requests.
+4. Have it approved, update the policy and run a recheck.
+
+`./run.sh retire-model` rehearses this. See the [example report](../examples/retire-model/report.md).
+
+### If the app is an agent
+
+An agent acts on a model's answer, so a wrong answer can do more than mislead someone.
+
+- **List the tools it may use** in the policy, and have the gateway refuse the rest. A model can ask for a tool you never offered, for example after reading a hidden instruction in a document. _Lab._
+- **Limit what each approved tool can do.** The gateway checks a tool's name, not whether a $5,000 refund is reasonable. Put limits on amounts in the system that pays. _Opinion._
+- **Give every action an ID,** and have the system that performs it refuse a second one. _Lab._
+- **Ask a person to confirm** anything that is costly or cannot be undone. _Opinion._
 
 ## When a stage is NOT CLEAR
 

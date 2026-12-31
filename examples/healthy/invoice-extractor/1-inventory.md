@@ -2,19 +2,24 @@
 
 ## CLEAR to move to baseline
 
-All 2 checks passed.
+All 1 checks passed.
 
 **Effect on users:** No users have been moved.
+
+**Good until 2027-01-30**, or until the policy or the gateway changes, whichever comes first.
 
 > Lab run with fake providers. It tests the checks, not a real model or a real saving.
 
 | Check | Evidence | Result | Limit | Verdict |
 | --- | --- | ---: | ---: | :---: |
-| Policy file is complete | every required field is present | yes | yes | Pass |
-| Named approvers have approved | read from the policy file | yes | yes | Pass |
+| Approvals missing for these exact rules | security, finance-platform | 0 | at most 0 | Pass |
+
+## Also observed
+
+- The policy file has every required field.
 
 **Way back:** nothing has moved.
 
 **In the policy but not checked yet:** data class, log prompts, log retention days, spending limit period, at spending limit.
 
-_Policy version 1, file fingerprint `72a192ff7d73`. Owner: finance-platform._
+_Decided 2026-12-31. Policy version 1, rules `2ffba36d90be779b`. Gateway `litellm 1.115.0, settings e745168822cb`. Owner: finance-platform._

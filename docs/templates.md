@@ -43,6 +43,18 @@ How the app will meet the rule by the end date:
 Reviewed again on:
 ```
 
+To include exceptions in an evidence pack, save each one as a file in its own folder, and add `--exceptions` with that folder's name. An exception without an end date, or longer than 180 days, is refused:
+
+```yaml
+app: old-reporting-tool
+rule: must use the gateway
+reason: being replaced in the spring
+risk: its spending is not tracked
+approved_by: [security]
+starts: 2027-01-04
+ends: 2027-03-31
+```
+
 ## Model approval
 
 For adding a model to an app's approved list, as a main model or a backup.
@@ -51,6 +63,7 @@ For adding a model to an app's approved list, as a main model or a backup.
 Model, version and provider:
 App, and the work it will do:
 Main model or backup:
+Date the provider plans to retire it, if known:
 
 **Data it will receive:**
 **Regions where requests go, and where the provider stores data** (link to the written commitment):
