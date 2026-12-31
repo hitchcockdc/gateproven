@@ -1,4 +1,4 @@
-# GateProven
+# Hitchcock AI GateProven
 
 **Move AI apps onto a shared LLM gateway, and prove each step is safe before you take it.**
 
@@ -186,6 +186,8 @@ LiteLLM is pinned to 1.115.0 and every package is checked against a recorded has
 
 ## Credit and license
 
+Copyright © 2026 Hitchcock AI.
+
 This project was prompted by a social media comment about designing a shared LLM gateway for fifteen teams. We could not find the comment again to credit its author. If you wrote it, please open an issue and we will add your name. The text, design and code here are original.
 
 The customer questions in `examples/data/banking77/` are from PolyAI, under [CC BY 4.0](examples/data/banking77/README.md).
@@ -193,6 +195,6 @@ The customer questions in `examples/data/banking77/` are from PolyAI, under [CC 
 Everything else is free to use, change and share, including at work:
 
 - **Code** is under [Apache-2.0](LICENSE). That covers the policies, settings, tests and the code samples in the guides.
-- **Guides and example reports** are under [CC BY 4.0](docs/LICENSE): this README, everything in `docs/` and the reports in `examples/`. Please credit GateProven and say what you changed.
+- **Guides and example reports** are under [CC BY 4.0](docs/LICENSE): this README, everything in `docs/` and the reports in `examples/`. Please credit Hitchcock AI GateProven and say what you changed.
 
 LiteLLM and agentgateway are separate projects with their own licenses. They are downloaded when you run the lab and are not included here.

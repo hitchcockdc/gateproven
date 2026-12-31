@@ -2,7 +2,7 @@
 
 **Do not open a public issue for a problem that could put real systems at risk.** Use "Report a vulnerability" on this repository's Security tab.
 
-This is a small volunteer project with no guaranteed response time.
+Hitchcock AI GateProven is maintained on a best-effort basis, with no guaranteed response time.
 
 ## What counts
 

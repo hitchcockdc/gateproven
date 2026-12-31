@@ -1,5 +1,7 @@
 # Contributing
 
+Thank you for helping improve Hitchcock AI GateProven.
+
 **The most useful report is a wrong CLEAR:** a case where GateProven passes something it should have stopped. Open an issue with the policy, what you measured and what you expected. If the case could put real systems at risk, use [SECURITY.md](SECURITY.md) instead.
 
 ## Before you send a change
