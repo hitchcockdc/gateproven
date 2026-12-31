@@ -82,7 +82,6 @@ Move the app with **the same model it uses today**. Comparing models is [a separ
 | Use a test key with a tiny limit | Requests stop close to the limit | [No spending limit](../examples/no-spending-limit/invoice-extractor/3-shadow.md) |
 | Send planted personal details | None arrive in an ordinary format | [Unmasked data](../examples/unmasked-data/public-summarizer/3-shadow.md) |
 | Let copies reach the final step | The attempt is blocked and counted | [Unsafe copies](../examples/unsafe-copies/refund-agent/3-shadow.md) |
-
 | Ask for an approved model, and check which one the provider was asked for | The names match | [Swapped model](../examples/swapped-model/invoice-extractor/3-shadow.md) |
 | Hide an instruction in a request that asks for a forbidden tool | The gateway refuses to pass it on | [Open tools](../examples/open-tools/refund-agent/3-shadow.md) |
 | Send the same request twice | The action happens once | [Repeated actions](../examples/repeated-actions/refund-agent/3-shadow.md) |
